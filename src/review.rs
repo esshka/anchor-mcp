@@ -64,9 +64,10 @@ pub struct DiffParams {
     pub budget: Option<usize>,
 }
 
-/// Files below the paths. Obeys `.gitignore`.
+/// Files below the paths. Obeys `.gitignore` and the deny rules.
 fn files(ws: &Workspace, paths: &[String], glob: Option<&str>) -> Result<Vec<PathBuf>, String> {
     let mut out = Vec::new();
+    let deny = ws.deny()?;
     for path in paths {
         let real = ws.resolve(path)?;
         if real.is_file() {
@@ -84,7 +85,8 @@ fn files(ws: &Workspace, paths: &[String], glob: Option<&str>) -> Result<Vec<Pat
         out.extend(
             found
                 .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
-                .map(|e| e.into_path()),
+                .map(|e| e.into_path())
+                .filter(|p| !deny.blocks_read(p)),
         );
     }
     Ok(out)
@@ -92,7 +94,8 @@ fn files(ws: &Workspace, paths: &[String], glob: Option<&str>) -> Result<Vec<Pat
 
 pub fn outline(ws: &Workspace, p: &OutlineParams) -> Answer {
     let mut out = Out::new(p.budget);
-    let explicit = |f: &Path| p.paths.iter().any(|x| ws.resolve(x).is_ok_and(|r| r == f));
+    let named: Vec<PathBuf> = p.paths.iter().filter_map(|x| ws.resolve(x).ok()).collect();
+    let explicit = |f: &Path| named.iter().any(|r| r == f);
     let mut full = false;
     for file in files(ws, &p.paths, None)? {
         if Lang::from_path(&file).is_none() && !explicit(&file) {
@@ -251,7 +254,10 @@ pub fn diff(ws: &Workspace, p: &DiffParams) -> Answer {
         )?);
         let names = String::from_utf8_lossy(&names).to_string();
         let all = names.split('\0').filter(|n| !n.is_empty());
-        all.map(|n| top.join(n)).filter(|f| ws.allows(f)).collect()
+        let deny = ws.deny()?;
+        all.map(|n| top.join(n))
+            .filter(|f| ws.allows(f) && !deny.blocks_read(f))
+            .collect()
     } else {
         let real = p.paths.iter().map(|x| ws.resolve(x));
         real.collect::<Result<_, _>>()?

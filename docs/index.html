@@ -253,7 +253,7 @@ footer span { margin-right: auto; }
           <tr><th scope="row">Diff by symbol</th><td class="us">Yes</td><td class="no">No</td><td>Yes</td></tr>
           <tr><th scope="row">Read only what changed</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
           <tr><th scope="row">Token limit for output</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
-          <tr><th scope="row">Obeys Claude deny rules</th><td class="us no">Not yet</td><td class="no">No</td><td>Yes</td></tr>
+          <tr><th scope="row">Obeys Claude deny rules</th><td class="us">Yes</td><td class="no">No</td><td>Yes</td></tr>
           <tr><th scope="row">Create, rename, or remove files</th><td class="us no">No</td><td>Yes</td><td class="no">No</td></tr>
           <tr><th scope="row">Tools</th><td class="us">6</td><td>8</td><td>6</td></tr>
           <tr><th scope="row">Written in</th><td class="us">Rust</td><td>Rust</td><td>TypeScript</td></tr>
@@ -283,7 +283,7 @@ codex plugin add anchor@anchor</pre></div></div>
   <div class="wrap split">
     <h2>Know the limits</h2>
     <ul class="limits">
-      <li>Anchor does not obey the deny rules of your client yet. It can read files such as <code>.env</code> below the directory where it starts.</li>
+      <li>Anchor can read files such as <code>.env</code> below the directory where it starts, unless a Claude Code deny rule blocks them. It obeys these rules in Codex too. <a href="https://github.com/esshka/anchor-mcp#block-files">See how to block files</a>.</li>
       <li>It changes existing files. Your agent creates new files with its built-in tools.</li>
       <li>If another agent changed the line directly above or below a line edit, Anchor rejects the edit. Edits by symbol name do not have this limit.</li>
       <li>The syntax check does not check types or behavior. Run your tests.</li>

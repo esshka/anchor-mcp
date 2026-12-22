@@ -190,7 +190,7 @@ fn proof(ws: &Workspace, path: &Path, cur: &Doc, version: Option<&str>) -> Resul
 }
 
 pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
-    let path = ws.resolve(&p.path)?;
+    let path = ws.resolve_edit(&p.path)?;
     let _lock = ws.lock(&path)?;
     let cur = ws.load(&path)?;
     let reject = |e: String| format!("REJECTED {}: nothing written\n{e}", ws.show(&path));

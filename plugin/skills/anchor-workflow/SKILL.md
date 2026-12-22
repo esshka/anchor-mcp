@@ -77,6 +77,7 @@ Nothing was written, so the file is safe. Read the reason:
 | `is ambiguous` | Use one of the full names or anchors in the error |
 | `new syntax error` | Correct your code. Use `allow_syntax_errors` only if the grammar is wrong and the code is correct |
 | `needs a known version` | Send the version from the latest output, or read the target again |
+| `blocked by a deny rule` | The user does not want you to see or change this file. Do not try a different tool. Tell the user if you need it |
 | `outside the allowed roots` | Use the built-in tools for that file, and tell the user about `--root` |
 
 `(moved 43 -> 58)` in a result is not an error. A different agent moved the code, and the edit followed it.

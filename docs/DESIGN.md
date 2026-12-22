@@ -107,7 +107,11 @@ src/auth.rs @5b1f09aa
 - The MCP server opens files only below its roots: the start directory, or each `--root`. Symbolic links are resolved first. This matters because clients such as Codex do not put MCP servers in their sandbox.
 - The CLI has no such limit. The user runs it directly.
 - Files larger than 10 MB, binary files, and files that are not UTF-8 are rejected.
-- The server does not read the deny rules of the client (`BL-015`). It can read `.env` below a root.
+- The server and the CLI obey the `Read(...)` and `Edit(...)` deny rules of Claude Code, also when a different client starts them.
+  They read the managed, user, project, and local settings again for each call. A blocked file is not in an outline, a search, or a diff.
+  The rule applies to the path in the call and to the real file, so a symbolic link does not avoid it.
+  If a settings file is damaged, all calls fail, because the rules are not known.
+- Without a deny rule, the server can read `.env` below a root. `ask` rules, `--settings` files, and rules that the system administrator sets with MDM are not read.
 
 ## 9. Limits
 

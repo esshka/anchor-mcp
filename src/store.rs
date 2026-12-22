@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use xxhash_rust::xxh3::xxh3_64;
 
+use crate::deny::{Deny, normalize};
 use crate::doc::Doc;
 
 const MAX_FILE: u64 = 10 * 1024 * 1024;
@@ -32,13 +33,35 @@ impl Workspace {
         })
     }
 
+    pub fn deny(&self) -> Result<Deny, String> {
+        Deny::load(&self.cwd, &self.roots)
+    }
+
+    /// The real path of a file or directory that the caller can read.
     pub fn resolve(&self, path: &str) -> Result<PathBuf, String> {
+        let deny = self.deny()?;
+        self.open(path, |p| deny.blocks_read(p))
+    }
+
+    pub fn resolve_edit(&self, path: &str) -> Result<PathBuf, String> {
+        let deny = self.deny()?;
+        self.open(path, |p| deny.blocks_edit(p))
+    }
+
+    fn open(&self, path: &str, blocked: impl Fn(&Path) -> bool) -> Result<PathBuf, String> {
+        // Before the disk: the error must not show if a blocked file exists.
+        let denied = format!("{path}: blocked by a deny rule in the Claude Code settings");
+        if blocked(&normalize(&self.cwd.join(path))) {
+            return Err(denied);
+        }
         let real = self
             .cwd
             .join(path)
             .canonicalize()
             .map_err(|e| format!("{path}: {e}"))?;
-        if self.allows(&real) {
+        if blocked(&real) {
+            Err(denied)
+        } else if self.allows(&real) {
             Ok(real)
         } else {
             Err(format!(

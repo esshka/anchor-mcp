@@ -13,6 +13,7 @@ Version: 0.1.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 | `edit.rs` | Anchor resolution, the edit plan, and the new text | No |
 | `diff.rs` | The semantic diff of two `Doc` values | No |
 | `render.rs` | Lines, line diffs, and the token budget | No |
+| `deny.rs` | The deny rules of Claude Code | Yes |
 | `store.rs` | `Workspace`: roots, snapshots, locks, atomic writes | Yes |
 | `ops.rs` | The operations read, edit, verify | Yes |
 | `review.rs` | The operations outline, search, diff. Uses the Git CLI | Yes |

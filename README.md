@@ -53,7 +53,7 @@ Symbol names work in Rust, Go, TypeScript, JavaScript, and Python. Line and rang
 | Diff by symbol | Yes | No | Yes |
 | Read only what changed | Yes | No | No |
 | Token limit for output | Yes | No | No |
-| Obeys Claude deny rules | Not yet | No | Yes |
+| Obeys Claude deny rules | Yes | No | Yes |
 | Create, rename, or remove files | No | Yes | No |
 | Tools | 6 | 8 | 6 |
 | Written in | Rust | Rust | TypeScript |
@@ -124,9 +124,19 @@ anchor diff
 
 `anchor edit` reads the JSON of the example above from stdin. The CLI has no memory between calls. Thus the rebase of line anchors, `since`, and `restore` work only in the MCP server.
 
+## Block files
+
+Anchor obeys the `Read` and `Edit` deny rules of Claude Code, also when you use it from Codex. To keep secrets away from it, add rules to `~/.claude/settings.json` or to `.claude/settings.json` of the project:
+
+```json
+{"permissions": {"deny": ["Read(.env)", "Read(.env.*)", "Read(secrets/**)"]}}
+```
+
+The rules apply immediately. [The Claude Code documentation](https://code.claude.com/docs/en/permissions) has the format.
+
 ## Limits
 
-- Anchor does not obey the deny rules of the client yet. It can read files such as `.env` below its start directory.
+- Anchor can read files such as `.env` below its start directory, unless a rule blocks them. See [Block files](#block-files).
 - It changes existing files only. Use the built-in tools of the agent to create files.
 - The syntax check does not check types or behavior.
 

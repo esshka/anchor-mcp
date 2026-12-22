@@ -12,7 +12,6 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 | BL-012 | Run a shared daemon | `IDEA` | `P3` | `FEAT` |
 | BL-013 | Run a formatter after an edit | `IDEA` | `P3` | `FEAT` |
 | BL-014 | Add more languages | `IDEA` | `P2` | `FEAT` |
-| BL-015 | Obey the deny rules of the client | `IDEA` | `P2` | `SECURITY` |
 | BL-016 | Measure with live agents | `IDEA` | `P2` | `TEST` |
 | BL-017 | Keep snapshots on the disk | `IDEA` | `P3` | `FEAT` |
 
@@ -56,19 +55,6 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - `src/lang.rs`.
 - **Acceptance Criteria:**
   - When a file has a new language, the outline and the syntax check work.
-
-### BL-015: Obey the deny rules of the client
-
-- **ID:** BL-015
-- **Title:** Obey the deny rules of the client
-- **Status:** `IDEA`
-- **Priority:** `P2`
-- **Type:** `SECURITY`
-- **Goal:** Do not show files that the user blocked, for example `.env`.
-- **Scope:**
-  - `src/store.rs`.
-- **Acceptance Criteria:**
-  - When `.claude/settings.json` denies a file, the server rejects it.
 
 ### BL-016: Measure with live agents
 
@@ -362,6 +348,23 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - When a user runs `cargo install`, the binary is installed.
 - **Approval:** The user approved the MIT license, the public repository, and GitHub Pages on 2026-12-22.
 - **Result:** The page answers at `https://esshka.github.io/anchor-mcp/`. `cargo install --git`, and the plugin installation from GitHub in Claude Code and Codex, work in temporary folders. Limit: there is no CI yet, and no release tag.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-015: Obey the deny rules of the client
+
+- **ID:** BL-015
+- **Title:** Obey the deny rules of the client
+- **Status:** `DONE`
+- **Priority:** `P2`
+- **Type:** `SECURITY`
+- **Goal:** Do not show files that the user blocked, for example `.env`.
+- **Scope:**
+  - `src/store.rs`.
+- **Acceptance Criteria:**
+  - When `.claude/settings.json` denies a file, the server rejects it.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** Tests: all of `tests/deny.rs`, with the examples of the Claude Code documentation. Not supported: `ask` rules, `--settings` files, and MDM rules.
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 
