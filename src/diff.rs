@@ -48,7 +48,9 @@ fn items(doc: &Doc) -> Vec<Item<'_>> {
                 .take_while(|n| n.node.start < s.node.end);
             for n in nested {
                 if n.node.start >= at {
-                    body.push_str(&doc.text[at..n.node.start]);
+                    // The comments of a nested symbol belong to it.
+                    let start = doc.lines[n.start].start.clamp(at, n.node.start);
+                    body.push_str(&doc.text[at..start]);
                     at = n.node.end;
                 }
             }

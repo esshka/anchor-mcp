@@ -178,7 +178,8 @@ fn semantic_diff_against_git() {
         .replace("2 + 200", "3")
         .replace("fn clone(&self) -> P", "fn clone(&self) -> Self")
         .replace("struct P;", "struct P;\nfn added() {}")
-        .replace("use a", "use b");
+        .replace("use a", "use b")
+        .replace("impl P {\n", "impl P {\n    /// Doc.\n    fn z() {}\n");
     b.write("a.rs", &new);
     b.write("new.py", "def f(): pass\n");
     b.write("b.txt", "1\n3\n");
@@ -187,8 +188,8 @@ fn semantic_diff_against_git() {
     for want in [
         "rename P::x -> P::renamed",
         "+ added 4-4",
-        "body P::y 11-13\n  -11|        2 + 2 + 200\n  +12:",
-        "signature impl Clone for P::clone 17-19: fn clone(&self) -> P -> fn clone(&self) -> Self",
+        "body P::y 13-15\n  -11|        2 + 2 + 200\n  +14:",
+        "signature impl Clone for P::clone 19-21: fn clone(&self) -> P -> fn clone(&self) -> Self",
         "lines outside symbols changed",
         "gone.rs deleted",
         "lines (new file)\n1-1 def f():",
@@ -196,6 +197,7 @@ fn semantic_diff_against_git() {
     ] {
         assert!(out.contains(want), "no `{want}` in:\n{out}");
     }
+    assert!(!out.contains("body impl P"), "{out}");
     assert!(
         !out.contains("- P::x") && !out.contains("body P::renamed"),
         "{out}"
