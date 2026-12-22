@@ -55,3 +55,18 @@ Hashline is commit `fae5fca`. TrueLine is commit `fc94560`. The fixture is the s
 - Against an agent that uses `grep` well, the input for simple edits is almost equal. The gain is in the output, in moved files, and in deltas.
 - The tool definitions cost 1518 tokens in each session. In a session with only some small edits, this can be more than the gain.
 - The tasks are few, and the author of this project selected them.
+
+## 5. Live test of the plugin
+
+Date: 2026-12-22. Claude Code 2.1.354 with Sonnet, warm prompt cache, one measured run for each cell. The prompts did not mention anchor.
+Each cell is the cost / output tokens / turns. All results were correct.
+
+| Task | Built-in tools | Plugin |
+| --- | --- | --- |
+| Rename in 3 files and change a function | $0.114 / 2176 / 12 | $0.074 / 1528 / 8 |
+| Change one small Python file | $0.045 / 433 / 3 | $0.057 / 842 / 4 |
+| Explain the changes since the last commit | $0.052 / 863 / 3 | $0.064 / 1102 / 5 |
+
+- With only the server, or with the server and the skill, the agent did not use anchor for edits. With the session reminder and `alwaysLoad`, it used anchor in all tasks.
+- The plugin costs more for small tasks and less for the task with many edits.
+- One run is not sufficient for a firm conclusion. `BL-016` is the full test.

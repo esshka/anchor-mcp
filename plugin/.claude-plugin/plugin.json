@@ -1,0 +1,17 @@
+{
+  "name": "anchor",
+  "version": "0.1.0",
+  "description": "Read less and edit safely: symbol edits, verified anchors, and semantic diffs. Needs the `anchor` binary on PATH.",
+  "author": {
+    "name": "anchor-mcp"
+  },
+  "mcpServers": {
+    "anchor": {
+      "command": "anchor",
+      "args": [
+        "mcp"
+      ],
+      "alwaysLoad": true
+    }
+  }
+}

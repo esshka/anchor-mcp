@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-020`
+**Next ID:** `BL-021`
 
 ## Active Items
 
@@ -323,6 +323,24 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - When a user runs `claude mcp add`, `claude mcp list` shows the server.
 - **Approval:** The user asked for this item on 2026-12-22.
 - **Result:** Manual check of `claude mcp add` and `claude mcp list` with Claude Code 2.1.354 in a temporary `CLAUDE_CONFIG_DIR`. The user configuration did not change. Limit: Claude Code did not do its connection check, because the folder was not trusted. `mcp_session_over_stdio` tests the protocol. A session with a model is `BL-016`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-020: Add a plugin with a workflow skill
+
+- **ID:** BL-020
+- **Title:** Add a plugin with a workflow skill
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `FEAT`
+- **Goal:** Install the server and the knowledge of its use in one step.
+- **Scope:**
+  - `plugin/`, `.claude-plugin/`, `README.md`. The server does not change.
+- **Acceptance Criteria:**
+  - When a user installs the plugin, the client starts the server and shows the skill.
+  - When a user gives a normal code task, the agent uses the anchor tools.
+- **Approval:** The user asked for this item on 2026-12-22.
+- **Result:** `claude plugin validate` passes. Live runs: `bench/RESULTS.md` section 5. In Codex 0.179.0, the installation and the server entry were checked in a temporary home, without a model. The agent did not load the skill in the last runs, because the reminder was sufficient. The skill text for rejected edits has no live test.
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 

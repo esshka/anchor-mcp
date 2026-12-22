@@ -13,6 +13,8 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 | `src/` | The library and the `anchor` binary. |
 | `tests/` | The integration tests. |
 | `bench/` | The latency, rebase, and token benchmarks, and their results. |
+| `plugin/` | The plugin for Claude Code and Codex: server, skill, session reminder. |
+| `.claude-plugin/` | The marketplace file that points to `plugin/`. |
 | `integrations/` | The instructions that users copy for Codex and Claude Code. |
 | `docs/DESIGN.md` | The protocol: anchors, proof, rebase, edits, output formats. |
 | `docs/ARCHITECTURE.md` | The modules, the data flow, the limits, and the glossary. |
@@ -38,7 +40,9 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 2. A wrong relocation is worse than a rejected edit. If there is doubt, reject.
 3. `anchor mcp` uses stdout for JSON-RPC. Do not print to stdout from the library.
 4. The tool descriptions cost tokens in each session. Keep them short. Keep six tools or fewer.
-5. Keep each source file under 700 lines.
+5. A skill alone is not sufficient: in tests, agents ignored it and used their built-in tools. Keep the session reminder and `alwaysLoad` in `plugin/`.
+6. If you change a tool or a parameter, change `plugin/skills/` and `integrations/instructions.md` too.
+7. Keep each source file under 700 lines.
 
 ## 4. Verification Commands
 

@@ -1,0 +1,6 @@
+{
+  "hookSpecificOutput": {
+    "hookEventName": "SubagentStart",
+    "additionalContext": "Use the anchor tools for code in this session, in place of Read, Grep, Edit, and git diff:\n- find: anchor_search, anchor_outline\n- read: anchor_read with `path::Symbol` or `path:10-40`\n- change: anchor_edit with the `@version` of the latest output. Use replace_body, replace, or delete with a symbol name, or `42:ab` line anchors. Put all changes of a file in one call\n- review: anchor_diff\nMatches from anchor_search are ready for anchor_edit without a read. Built-in tools are correct for new files, for files that are not text, and if anchor cannot open the file.\nLoad the skill anchor:anchor-workflow if an edit is rejected, if files changed after you read them, to undo an edit, or for a large refactor."
+  }
+}

@@ -20,21 +20,23 @@ cargo install --path .
 
 This installs the binary `anchor`.
 
-**Codex:**
-
-```sh
-codex mcp add anchor -- anchor mcp
-```
+Then install the plugin. It has the MCP server, a skill, and a short reminder at the start of a session. The reminder blocks nothing.
 
 **Claude Code:**
 
 ```sh
-claude mcp add --scope user anchor -- anchor mcp
+claude plugin marketplace add /path/to/anchor-mcp
+claude plugin install anchor@anchor
 ```
 
-`--scope user` makes it available in all your projects.
+**Codex:**
 
-**For the two:** copy [`integrations/instructions.md`](integrations/instructions.md) to your `AGENTS.md` or `CLAUDE.md`, so that the agent prefers these tools.
+```sh
+codex plugin marketplace add /path/to/anchor-mcp
+codex plugin add anchor@anchor
+```
+
+**Without the plugin:** use `claude mcp add --scope user anchor -- anchor mcp` or `codex mcp add anchor -- anchor mcp`. Then copy [`integrations/instructions.md`](integrations/instructions.md) to your `CLAUDE.md` or `AGENTS.md`. Without instructions, agents usually continue to use their built-in tools. Do not use this together with the plugin.
 
 **Other clients:** use the command `anchor` with the argument `mcp`.
 

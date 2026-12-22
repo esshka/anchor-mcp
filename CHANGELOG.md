@@ -19,3 +19,4 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - Add the MCP server `anchor mcp` and the CLI commands. [BL-009]
 - Add the setup and the agent instructions for Codex. [BL-010]
 - Add the setup and the agent instructions for Claude Code. [BL-019]
+- Add a plugin for Claude Code and Codex with the server, a workflow skill, and a session reminder. [BL-020]

@@ -1,0 +1,12 @@
+{
+  "name": "anchor",
+  "description": "Verified file reads and edits for coding agents",
+  "owner": { "name": "anchor-mcp" },
+  "plugins": [
+    {
+      "name": "anchor",
+      "source": "./plugin",
+      "description": "Read less and edit safely: symbol edits, verified anchors, and semantic diffs"
+    }
+  ]
+}

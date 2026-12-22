@@ -161,7 +161,7 @@ Use this procedure only when the user asks for a release.
 3. Select the version. Before `1.0.0`, increase `MINOR` for new features and for changes that break a client. Increase `PATCH` for fixes only. After `1.0.0`, a change that breaks a client increases `MAJOR`.
 4. Write the release item. Take its ID from `Next ID`, and increase `Next ID` by one. It is a `CHORE` item with the title `Release version X.Y.Z` and the priority `P1`. Put it at the top of `Completed (Unreleased)`, not in the summary table. Give it `Approval`, the status `DONE`, the date, and `Version: Unreleased`.
 5. In `CHANGELOG.md`, change `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`. Add a new empty `## [Unreleased]` section above it. Add no entry for the release item.
-6. Write the version `X.Y.Z` in the version field of the package manifest, for example `package.json`, `pyproject.toml`, or `Cargo.toml`, and in the first lines of `docs/ARCHITECTURE.md`. Do not keep a copy in the code.
+6. Write the version `X.Y.Z` in the version field of the package manifest, for example `package.json`, `pyproject.toml`, or `Cargo.toml`, in `plugin/.claude-plugin/plugin.json`, and in the first lines of `docs/ARCHITECTURE.md`. Do not keep a copy in the code.
 7. Write the version on the completed items, move them to the archive file, and add the archive row.
 8. Run `make check` again.
 9. When the user asks, commit with the subject `Release version X.Y.Z` and the trailer `Refs: BL-NNN`.
