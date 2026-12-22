@@ -1,6 +1,7 @@
 """Full agent sessions with different edit tools. This costs money or quota.
 
 python3 bench/live.py check                     the unchanged fixture must fail each task
+python3 bench/live.py probe                     show what a clean Codex sees
 python3 bench/live.py run OUT REPS [ARM ...]    run and append to OUT/results.jsonl
 python3 bench/live.py regrade OUT               grade the saved results again
 python3 bench/live.py report OUT                print the tables
@@ -149,8 +150,18 @@ def claude(arm, prompt):
     return cmd + ["--mcp-config", json.dumps({"mcpServers": servers})]
 
 
+def clean_codex():
+    """`--ignore-user-config` keeps the skills in the home directory and the remote plugins, so turn them off too."""
+    home = os.path.expanduser("~")
+    found = [os.path.join(b, f) for top in (".codex/skills", ".agents/skills") for b, _, files in os.walk(os.path.join(home, top), followlinks=True)
+             if "/.system" not in b for f in files if f == "SKILL.md"]
+    paths = sorted({p for f in found for p in (f, os.path.realpath(f))})
+    skills = ",".join("{path=%s,enabled=false}" % json.dumps(p) for p in paths)
+    return ["--ignore-user-config", "--disable", "plugins", "--disable", "remote_plugin", "--disable", "apps", "--disable", "hooks", "-c", f"skills.config=[{skills}]"]
+
+
 def codex(arm, prompt, d):
-    cmd = ["codex", "exec", "--json", "--ephemeral", "--ignore-user-config", "--sandbox", "workspace-write", "-c", 'model_reasoning_effort="medium"']
+    cmd = ["codex", "exec", "--json", "--ephemeral", *clean_codex(), "--sandbox", "workspace-write", "-c", 'model_reasoning_effort="medium"']
     if os.environ.get("CODEX_MODEL"):
         cmd += ["-m", os.environ["CODEX_MODEL"]]
     if arm == "anchor":
@@ -243,6 +254,8 @@ def report(out):
         print(f"| {t} |", " | ".join(f'{sum(r["grade"] == "ok" for r in pick(a, t))} of {len(pick(a, t))}' for a in arms), "|")
     for title, (key, form, only) in show.items():
         use = [a for a in arms if a.startswith(only)]
+        if not use:
+            continue
         print(f"\n| {title}, median |", " | ".join(use), "|\n|" + " --- |" * (len(use) + 1))
         total = {a: 0 for a in use}
         for t in TASKS:
@@ -256,6 +269,18 @@ def report(out):
         print("| sum of medians |", " | ".join(form.format(total[a]) for a in use), "|")
 
 
+def probe():
+    """Asks Codex what it sees. Only skills that come with Codex are correct."""
+    ask = "Do not run any command. List from your context the names of all skills, plugins, apps or connectors, and MCP servers, and any AGENTS.md text. Names only."
+    cmd = codex("native", ask, "")
+    out = subprocess.run(cmd + ["--skip-git-repo-check"], cwd=tempfile.mkdtemp(), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=110)
+    for line in out.stdout.splitlines():
+        m = json.loads(line) if line.startswith("{") else {}
+        if m.get("type") in ("turn.completed", "turn.failed", "error") or m.get("item", {}).get("type") == "agent_message":
+            print(m.get("item", {}).get("text") or m)
+    print(out.stderr[-600:] if out.returncode else "")
+
+
 def check():
     for task in TASKS:
         d = tempfile.mkdtemp() + "/x"
@@ -263,4 +288,4 @@ def check():
         print(task, "->", grade(d, task))
 
 
-{"check": lambda: check(), "regrade": lambda: regrade(sys.argv[2]), "report": lambda: report(sys.argv[2]), "run": lambda: run(sys.argv[2], int(sys.argv[3]), sys.argv[4:])}[sys.argv[1]]()
+{"probe": lambda: probe(), "check": lambda: check(), "regrade": lambda: regrade(sys.argv[2]), "report": lambda: report(sys.argv[2]), "run": lambda: run(sys.argv[2], int(sys.argv[3]), sys.argv[4:])}[sys.argv[1]]()

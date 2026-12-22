@@ -67,14 +67,14 @@ Tokens for the same six tasks, made by a script:
 | Tokens in | 2,070 | 15,449 | 7,743 | 22,313 | 6,137 |
 | Tokens out | 357 | 547 | 610 | 1,702 | 1,885 |
 
-The script is an ideal agent. Real sessions give smaller differences. These are 90 graded sessions with 5 tasks, compared with the built-in tools:
+The script is an ideal agent. Real sessions give smaller differences. These are 90 graded sessions with 5 tasks, in clients without other plugins or skills, compared with the built-in tools:
 
 | | Cost | Output tokens | Time |
 | --- | ---: | ---: | ---: |
 | Claude Code with Anchor | 20% less | 40% less | 29% less |
 | Claude Code with TrueLine | 4% less | 21% less | 10% less |
 | Claude Code with Hashline | 11% more | 37% less | 26% less |
-| Codex with Anchor | not measured, but all token counts are higher | 24% more | 30% more |
+| Codex with Anchor | not measured, but all token counts are higher | 29% more | 24% more |
 
 All results were correct in each setup. In Claude Code, Anchor saves in tasks with many edits, and small edits cost about the same. **In Codex, Anchor does not save tokens now.** Use it there for the safety of the edits only.
 

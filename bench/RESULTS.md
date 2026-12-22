@@ -78,6 +78,7 @@ Date: 2026-12-22. `bench/live.py` has the tasks and the graders. `bench/live-res
 - 5 tasks in the source of `v0.1.0`, 3 sessions for each task and setup.
 - Claude Code 2.1.354 with Sonnet 5.6. Codex 0.179.0 with its default model and medium effort.
 - Anchor and TrueLine have their plugin. Hashline has its server and the instruction that its README gives. In Codex, Anchor has the server and `integrations/instructions.md`.
+- The clients are clean: no user settings, plugins, skills, or hooks, only what comes with the client. `python3 bench/live.py probe` shows what Codex sees.
 - A hidden test and the existing tests grade each result.
 
 ### Conclusions
@@ -86,13 +87,14 @@ Date: 2026-12-22. `bench/live.py` has the tasks and the graders. `bench/live-res
 - **Claude Code: Anchor costs 20% less than the built-in tools**, writes 40% fewer tokens, and needs 29% less time (sums of the medians).
   The gain is in tasks with many edits: 25% to 34% less cost. The two tasks with one small edit cost about 5% more, and their ranges overlap.
 - **Claude Code, other tools:** TrueLine costs 4% less than the built-in tools. Hashline costs 11% more.
-- **Codex: Anchor is worse than the built-in tools.** It uses 11% more new input tokens, 79% more cached input tokens, 24% more output tokens, and 30% more time.
-  Codex reads with shell commands and changes many files with one patch: 4.5 calls for a session, against 9.3 with Anchor. `BL-024` is the work on this.
+- **Codex: Anchor is worse than the built-in tools.** It uses 22% more new input tokens, 51% more cached input tokens, 29% more output tokens, and 24% more time.
+  Codex reads with shell commands and changes many files with one patch: 4.6 calls for a session, against 9.0 with Anchor. `BL-024` is the work on this.
 
 ### Limits
 
 - Three sessions for each cell are few. The code base is small, and it is the source of this project.
 - No other program changed the files during a session. The safety of Anchor has no effect on these numbers.
+- The first 30 Codex sessions were not clean. They loaded the skills and the remote plugins of the user, and 6 of them used a skill. They are replaced. The conclusion was the same.
 - The first grades had 19 false failures. All sessions used one Cargo build directory, and Cargo used old builds. The script now prevents this, and all saved results were graded again.
 
 ### Tables
@@ -116,36 +118,36 @@ Date: 2026-12-22. `bench/live.py` has the tasks and the graders. `bench/live-res
 
 | New input tokens, median | claude-native | claude-anchor | claude-hashline | claude-trueline | codex-native | codex-anchor |
 | --- | --- | --- | --- | --- | --- | --- |
-| rename | 13,564 (13,123 to 13,566) | 11,227 (10,842 to 11,371) | 12,660 (12,204 to 12,664) | 12,926 (12,792 to 13,032) | 8,108 (7,960 to 8,467) | 9,408 (9,262 to 9,732) |
-| change one function | 12,715 (12,321 to 13,976) | 13,620 (13,259 to 15,062) | 18,379 (18,276 to 18,559) | 14,322 (14,146 to 14,862) | 8,914 (8,703 to 8,920) | 8,735 (8,016 to 9,931) |
-| find a bug | 13,115 (11,881 to 13,244) | 13,340 (12,782 to 13,915) | 18,484 (13,359 to 19,777) | 15,063 (13,557 to 15,100) | 9,260 (8,938 to 9,614) | 9,585 (9,482 to 9,690) |
-| add a feature | 31,855 (28,228 to 34,254) | 22,417 (22,270 to 24,509) | 46,316 (33,504 to 48,071) | 27,500 (26,915 to 29,987) | 11,253 (10,904 to 12,988) | 12,519 (12,413 to 12,752) |
-| many edits | 25,776 (24,644 to 29,205) | 22,169 (22,090 to 24,200) | 29,720 (29,430 to 30,354) | 25,174 (23,686 to 31,221) | 10,560 (10,285 to 11,287) | 13,028 (12,952 to 13,281) |
-| sum of medians | 97,025 | 82,773 | 125,559 | 94,985 | 48,095 | 53,275 |
+| rename | 13,564 (13,123 to 13,566) | 11,227 (10,842 to 11,371) | 12,660 (12,204 to 12,664) | 12,926 (12,792 to 13,032) | 3,310 (2,971 to 3,341) | 6,063 (5,948 to 6,130) |
+| change one function | 12,715 (12,321 to 13,976) | 13,620 (13,259 to 15,062) | 18,379 (18,276 to 18,559) | 14,322 (14,146 to 14,862) | 5,272 (4,492 to 5,401) | 5,551 (4,083 to 6,127) |
+| find a bug | 13,115 (11,881 to 13,244) | 13,340 (12,782 to 13,915) | 18,484 (13,359 to 19,777) | 15,063 (13,557 to 15,100) | 5,378 (4,713 to 5,743) | 6,241 (6,120 to 6,359) |
+| add a feature | 31,855 (28,228 to 34,254) | 22,417 (22,270 to 24,509) | 46,316 (33,504 to 48,071) | 27,500 (26,915 to 29,987) | 9,232 (9,115 to 18,357) | 9,128 (8,660 to 9,200) |
+| many edits | 25,776 (24,644 to 29,205) | 22,169 (22,090 to 24,200) | 29,720 (29,430 to 30,354) | 25,174 (23,686 to 31,221) | 6,938 (6,824 to 7,074) | 9,887 (8,737 to 9,910) |
+| sum of medians | 97,025 | 82,773 | 125,559 | 94,985 | 30,130 | 36,870 |
 
 | Cached input tokens, median | claude-native | claude-anchor | claude-hashline | claude-trueline | codex-native | codex-anchor |
 | --- | --- | --- | --- | --- | --- | --- |
-| rename | 129,038 (103,373 to 152,417) | 90,756 (89,476 to 115,889) | 131,801 (101,505 to 131,888) | 149,459 (149,034 to 175,695) | 58,192 (58,056 to 58,597) | 113,034 (98,207 to 130,443) |
-| change one function | 107,673 (107,268 to 162,449) | 121,511 (121,049 to 122,845) | 109,342 (109,134 to 109,400) | 185,768 (159,615 to 214,824) | 76,059 (75,830 to 93,598) | 92,082 (77,280 to 153,408) |
-| find a bug | 107,768 (81,899 to 107,817) | 145,941 (118,627 to 200,066) | 135,392 (109,545 to 146,721) | 157,341 (155,135 to 157,827) | 92,248 (74,470 to 111,358) | 166,174 (149,493 to 167,399) |
-| add a feature | 213,353 (191,715 to 230,872) | 135,361 (100,335 to 285,527) | 277,870 (252,818 to 310,585) | 210,092 (205,507 to 215,792) | 94,792 (93,690 to 119,042) | 184,414 (144,041 to 199,880) |
-| many edits | 136,837 (101,764 to 137,644) | 111,198 (78,032 to 111,324) | 129,929 (129,398 to 130,396) | 115,719 (110,005 to 130,461) | 60,487 (59,968 to 80,468) | 126,975 (126,712 to 164,734) |
-| sum of medians | 694,669 | 604,767 | 784,334 | 818,379 | 381,778 | 682,679 |
+| rename | 129,038 (103,373 to 152,417) | 90,756 (89,476 to 115,889) | 131,801 (101,505 to 131,888) | 149,459 (149,034 to 175,695) | 33,079 (33,003 to 33,100) | 79,837 (79,719 to 80,062) |
+| change one function | 107,673 (107,268 to 162,449) | 121,511 (121,049 to 122,845) | 109,342 (109,134 to 109,400) | 185,768 (159,615 to 214,824) | 72,941 (72,225 to 87,658) | 73,063 (64,249 to 103,210) |
+| find a bug | 107,768 (81,899 to 107,817) | 145,941 (118,627 to 200,066) | 135,392 (109,545 to 146,721) | 157,341 (155,135 to 157,827) | 73,581 (58,949 to 74,229) | 110,681 (80,537 to 120,049) |
+| add a feature | 213,353 (191,715 to 230,872) | 135,361 (100,335 to 285,527) | 277,870 (252,818 to 310,585) | 210,092 (205,507 to 215,792) | 111,925 (51,866 to 113,011) | 145,597 (136,733 to 147,222) |
+| many edits | 136,837 (101,764 to 137,644) | 111,198 (78,032 to 111,324) | 129,929 (129,398 to 130,396) | 115,719 (110,005 to 130,461) | 49,334 (49,274 to 65,433) | 106,885 (105,607 to 128,888) |
+| sum of medians | 694,669 | 604,767 | 784,334 | 818,379 | 340,860 | 516,063 |
 
 | Output tokens, median | claude-native | claude-anchor | claude-hashline | claude-trueline | codex-native | codex-anchor |
 | --- | --- | --- | --- | --- | --- | --- |
-| rename | 2,545 (2,501 to 2,721) | 1,428 (1,421 to 1,535) | 1,716 (1,622 to 1,750) | 2,321 (2,205 to 2,429) | 328 (319 to 357) | 601 (576 to 780) |
-| change one function | 1,109 (985 to 1,891) | 1,057 (999 to 1,285) | 544 (513 to 641) | 1,477 (1,271 to 1,509) | 499 (496 to 508) | 381 (353 to 540) |
-| find a bug | 1,278 (879 to 1,367) | 1,329 (1,228 to 1,426) | 1,018 (751 to 1,171) | 1,707 (1,264 to 1,720) | 548 (345 to 570) | 779 (667 to 915) |
-| add a feature | 6,532 (6,217 to 6,743) | 3,540 (3,450 to 4,456) | 4,634 (3,838 to 4,893) | 4,616 (4,417 to 5,959) | 1,385 (1,154 to 1,389) | 1,596 (1,342 to 1,755) |
-| many edits | 4,139 (3,321 to 4,145) | 1,962 (1,866 to 2,012) | 1,881 (1,735 to 1,928) | 2,265 (2,201 to 2,733) | 660 (598 to 825) | 887 (879 to 1,015) |
-| sum of medians | 15,603 | 9,316 | 9,793 | 12,386 | 3,420 | 4,244 |
+| rename | 2,545 (2,501 to 2,721) | 1,428 (1,421 to 1,535) | 1,716 (1,622 to 1,750) | 2,321 (2,205 to 2,429) | 210 (203 to 214) | 528 (519 to 553) |
+| change one function | 1,109 (985 to 1,891) | 1,057 (999 to 1,285) | 544 (513 to 641) | 1,477 (1,271 to 1,509) | 362 (327 to 529) | 532 (321 to 788) |
+| find a bug | 1,278 (879 to 1,367) | 1,329 (1,228 to 1,426) | 1,018 (751 to 1,171) | 1,707 (1,264 to 1,720) | 490 (485 to 543) | 584 (450 to 901) |
+| add a feature | 6,532 (6,217 to 6,743) | 3,540 (3,450 to 4,456) | 4,634 (3,838 to 4,893) | 4,616 (4,417 to 5,959) | 1,428 (1,095 to 1,584) | 1,453 (1,372 to 2,151) |
+| many edits | 4,139 (3,321 to 4,145) | 1,962 (1,866 to 2,012) | 1,881 (1,735 to 1,928) | 2,265 (2,201 to 2,733) | 643 (619 to 869) | 956 (928 to 1,076) |
+| sum of medians | 15,603 | 9,316 | 9,793 | 12,386 | 3,133 | 4,053 |
 
 | Seconds, median | claude-native | claude-anchor | claude-hashline | claude-trueline | codex-native | codex-anchor |
 | --- | --- | --- | --- | --- | --- | --- |
-| rename | 17 (16 to 18) | 10 (10 to 11) | 12 (11 to 12) | 16 (16 to 17) | 17 (17 to 19) | 30 (28 to 42) |
-| change one function | 10 (10 to 15) | 10 (10 to 12) | 6 (6 to 7) | 13 (11 to 15) | 23 (22 to 29) | 21 (20 to 37) |
-| find a bug | 10 (8 to 11) | 12 (12 to 14) | 10 (8 to 10) | 14 (12 to 14) | 26 (18 to 27) | 40 (32 to 45) |
-| add a feature | 39 (38 to 42) | 25 (25 to 31) | 33 (29 to 34) | 32 (31 to 38) | 52 (38 to 57) | 60 (51 to 91) |
-| many edits | 24 (20 to 25) | 14 (13 to 14) | 13 (13 to 14) | 15 (15 to 19) | 24 (24 to 43) | 34 (33 to 53) |
-| sum of medians | 100 | 71 | 74 | 90 | 142 | 185 |
+| rename | 17 (16 to 18) | 10 (10 to 11) | 12 (11 to 12) | 16 (16 to 17) | 12 (12 to 15) | 24 (24 to 26) |
+| change one function | 10 (10 to 15) | 10 (10 to 12) | 6 (6 to 7) | 13 (11 to 15) | 22 (19 to 27) | 24 (18 to 36) |
+| find a bug | 10 (8 to 11) | 12 (12 to 14) | 10 (8 to 10) | 14 (12 to 14) | 25 (24 to 34) | 27 (26 to 39) |
+| add a feature | 39 (38 to 42) | 25 (25 to 31) | 33 (29 to 34) | 32 (31 to 38) | 50 (30 to 53) | 57 (52 to 69) |
+| many edits | 24 (20 to 25) | 14 (13 to 14) | 13 (13 to 14) | 15 (15 to 19) | 26 (25 to 33) | 35 (34 to 40) |
+| sum of medians | 100 | 71 | 74 | 90 | 135 | 167 |

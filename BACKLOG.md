@@ -97,7 +97,7 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Acceptance Criteria:**
   - When the test runs, it compares full Codex and Claude Code sessions with each tool.
 - **Approval:** The user approved this item on 2026-12-22.
-- **Result:** 90 sessions, all correct. Claude Code: 20% less cost. Codex: more tokens and time. `bench/RESULTS.md` section 6.
+- **Result:** 90 sessions in clean clients, all correct. Claude Code: 20% less cost. Codex: more tokens and time. `bench/RESULTS.md` section 6.
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 
