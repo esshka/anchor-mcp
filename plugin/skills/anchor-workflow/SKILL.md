@@ -89,12 +89,13 @@ Details that cause errors:
 - **`substitute` changes each occurrence in `at`, also in comments and strings.** It matches whole words only: `line` does not match `newline`. Use a longer `find` or a smaller `at` to change only one.
 - **A symbol includes the comments, attributes, and decorators directly above it.** `replace` replaces them too, so send them again if they must stay. `replace_body` does not touch them.
 - **In Python, the docstring is part of the body.** Include it in `replace_body`.
+- **In Ruby, the `rescue` and `ensure` parts are in the body.** Send them again if they must stay. A method with `=` in place of `end` has no body: use `replace`.
 - **Only `replace_body` corrects the indentation.** For the other operations, send the exact indentation.
 - **`insert_after` adds no empty line.** Start `text` with `\n` if you want one.
 - **Copy anchors from an output.** The two letters are a hash. You cannot calculate them.
 - `text` is code only, without the `42:ab|` prefixes.
 
-Symbols work in Rust, Go, TypeScript, JavaScript, and Python. In other files, use line anchors.
+Symbols work in Rust, Go, TypeScript, JavaScript, Python, and Ruby. In other files, use line anchors.
 
 ## If an edit is rejected
 

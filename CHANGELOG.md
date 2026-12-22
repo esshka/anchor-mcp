@@ -7,6 +7,10 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+### Added
+
+- Use symbols, `replace_body`, and the syntax check in Ruby files (`.rb`, `.rake`, `.gemspec`, `.ru`, `.rbi`). Names such as `User#save` work too. [BL-068]
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
