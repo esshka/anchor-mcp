@@ -19,6 +19,7 @@ dependencies = [
  "ignore",
  "regex",
  "rmcp",
+ "schemars",
  "serde",
  "serde_json",
  "similar",

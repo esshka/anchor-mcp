@@ -16,7 +16,7 @@ Agents damage files when they edit from an old view of the file.
 
 - **Tag:** two letters from the `xxh3` hash of the line. Most letter pairs are one token.
 - **Checksum:** 32 bits, 8 hex digits, of all the lines of the block.
-- **Version:** the checksum of the full file. Each output shows it as `path @version`.
+- **Version:** 32 bits, 8 hex digits, of the bytes of the full file. Each output shows it as `path @version`.
 
 Line endings are not part of a hash. All other characters are.
 `::` and `.` are both valid between the parts of a symbol path. A short path is valid if only one symbol matches it.
@@ -38,10 +38,13 @@ If there is no proof, the server rejects the edit, writes nothing, and shows the
 
 The server keeps snapshots of the files that it showed or wrote. For an old version, it takes the exact target lines from the snapshot and finds them in the current file:
 
-1. Make windows: the target lines plus 1 to 8 context lines above, below, or on both sides.
-   A window is usable only if its context has a line with a letter or a digit.
-2. A window is evidence only if it occurs exactly one time in the snapshot and one time in the current file.
-3. All evidence must give the same position. If there is no evidence, or two positions, reject.
+1. Take the target lines plus the context above: 1 to 8 lines, with a minimum of one line that has a letter or a digit.
+   Use the shortest context that occurs exactly one time in the snapshot and one time in the current file.
+2. Do the same with the context below. The start and the end of the file are context too.
+3. The two results must give the same position. If one is missing, or they differ, reject.
+
+One side is not sufficient. If an agent deletes a function, the `}` of the function above it gets the same lines below.
+The random test in `tests/rebase.rs` found this error in the first version.
 
 The old position is not evidence. The result line shows `moved 43 -> 58`.
 If a line of the target changed, no window agrees, and the edit is rejected.
@@ -108,6 +111,8 @@ src/auth.rs @5b1f09aa
 
 ## 9. Limits
 
+- If a different agent changes the line directly above or below a line target, the edit is rejected. Symbol anchors do not have this limit.
+- If the same text with the same context on the two sides comes from a different place, a relocation accepts it. This needs very repetitive files.
 - Between the last comparison and the rename there is a very short time in which a program that does not use the lock can write. That write is lost.
 - A write replaces the inode. It keeps the permissions, but not hard links or extended attributes.
 - `replace_body` can move the lines of a multi-line string when it corrects the indentation. Send correctly indented text to prevent this.

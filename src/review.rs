@@ -1,0 +1,321 @@
+//! The tools that look at many files: outline, search, and diff.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use ignore::WalkBuilder;
+use ignore::overrides::OverrideBuilder;
+use regex::RegexBuilder;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use crate::diff::semantic;
+use crate::doc::Doc;
+use crate::lang::Lang;
+use crate::ops::{Answer, title};
+use crate::render::{Out, diff_lines, numbered};
+use crate::store::Workspace;
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OutlineParams {
+    /// Files or directories
+    pub paths: Vec<String>,
+    /// Symbol names only
+    #[serde(default)]
+    pub map: bool,
+    /// Maximum output tokens (default 8000)
+    pub budget: Option<usize>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SearchParams {
+    pub pattern: String,
+    /// Files or directories (default: the working directory)
+    #[serde(default)]
+    pub paths: Vec<String>,
+    /// File filter, for example `*.rs`
+    pub glob: Option<String>,
+    /// `pattern` is a regular expression, not literal text
+    #[serde(default)]
+    pub regex: bool,
+    #[serde(default)]
+    pub ignore_case: bool,
+    /// Lines around each match (default 0)
+    #[serde(default)]
+    pub context: usize,
+    /// Maximum output tokens (default 8000)
+    pub budget: Option<usize>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DiffParams {
+    /// Files (default: all changed files)
+    #[serde(default)]
+    pub paths: Vec<String>,
+    /// Git revision to compare with (default HEAD)
+    pub base: Option<String>,
+    /// Changed lines in place of changed symbols
+    #[serde(default)]
+    pub text: bool,
+    /// Maximum output tokens (default 8000)
+    pub budget: Option<usize>,
+}
+
+/// Files below the paths. Obeys `.gitignore`.
+fn files(ws: &Workspace, paths: &[String], glob: Option<&str>) -> Result<Vec<PathBuf>, String> {
+    let mut out = Vec::new();
+    for path in paths {
+        let real = ws.resolve(path)?;
+        if real.is_file() {
+            out.push(real);
+            continue;
+        }
+        let mut walk = WalkBuilder::new(&real);
+        walk.sort_by_file_path(|a, b| a.cmp(b));
+        if let Some(glob) = glob {
+            let mut only = OverrideBuilder::new(&real);
+            only.add(glob).map_err(|e| e.to_string())?;
+            walk.overrides(only.build().map_err(|e| e.to_string())?);
+        }
+        let found = walk.build().filter_map(Result::ok);
+        out.extend(
+            found
+                .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+                .map(|e| e.into_path()),
+        );
+    }
+    Ok(out)
+}
+
+pub fn outline(ws: &Workspace, p: &OutlineParams) -> Answer {
+    let mut out = Out::new(p.budget);
+    let explicit = |f: &Path| p.paths.iter().any(|x| ws.resolve(x).is_ok_and(|r| r == f));
+    let mut full = false;
+    for file in files(ws, &p.paths, None)? {
+        if Lang::from_path(&file).is_none() && !explicit(&file) {
+            continue;
+        }
+        if full {
+            out.omit(ws.show(&file));
+            continue;
+        }
+        let doc = match ws.load(&file) {
+            Ok(doc) => doc,
+            Err(e) if explicit(&file) => return Err(e),
+            Err(_) => continue,
+        };
+        let lines = outline_file(ws, &file, &doc, p.map);
+        if !lines.iter().all(|l| out.line(l)) {
+            full = true;
+            out.omit(format!("{} (part)", ws.show(&file)));
+        }
+    }
+    Ok(out.finish())
+}
+
+fn outline_file(ws: &Workspace, file: &Path, doc: &Doc, map: bool) -> Vec<String> {
+    let Some(parsed) = doc.parsed() else {
+        let head = title(ws, file, doc);
+        let count = doc.lines.len();
+        return vec![format!(
+            "{head} {count} lines, no outline for this file type"
+        )];
+    };
+    if map {
+        let names: Vec<_> = parsed.symbols.iter().map(|s| s.full_name()).collect();
+        return vec![format!("{}: {}", ws.show(file), names.join(", "))];
+    }
+    let head = format!("{} {} lines", title(ws, file, doc), doc.lines.len());
+    let rows = parsed.symbols.iter().map(|s| {
+        let depth = s.scope.len();
+        let method = doc.lang == Some(Lang::Go);
+        let indent = "  ".repeat(if method { 0 } else { depth });
+        format!("{indent}{}-{} {}", s.start + 1, s.end, s.signature)
+    });
+    std::iter::once(head).chain(rows).collect()
+}
+
+pub fn search(ws: &Workspace, p: &SearchParams) -> Answer {
+    let pattern = if p.regex {
+        p.pattern.clone()
+    } else {
+        regex::escape(&p.pattern)
+    };
+    let re = RegexBuilder::new(&pattern)
+        .case_insensitive(p.ignore_case)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let here = [".".to_string()];
+    let paths = if p.paths.is_empty() {
+        &here
+    } else {
+        &p.paths[..]
+    };
+    let mut out = Out::new(p.budget);
+    let (mut hits, mut full) = (0, false);
+    for file in files(ws, paths, p.glob.as_deref())? {
+        // Read first: a file without a match must not push snapshots out of the cache.
+        let quick = std::fs::read_to_string(&file).is_ok_and(|t| t.lines().any(|l| re.is_match(l)));
+        if !quick {
+            continue;
+        }
+        let Ok(doc) = ws.load(&file) else { continue };
+        let found: Vec<usize> = (0..doc.lines.len())
+            .filter(|i| re.is_match(doc.line(*i)))
+            .collect();
+        hits += found.len();
+        if full {
+            out.omit(format!("{} ({} matches)", ws.show(&file), found.len()));
+            continue;
+        }
+        let rows = search_file(ws, &file, &doc, &found, p.context);
+        if !rows.iter().all(|r| out.line(r)) {
+            full = true;
+            out.omit(format!("{} (part)", ws.show(&file)));
+        }
+    }
+    if hits == 0 {
+        return Ok("no matches".into());
+    }
+    Ok(out.finish())
+}
+
+fn search_file(
+    ws: &Workspace,
+    file: &Path,
+    doc: &Doc,
+    found: &[usize],
+    context: usize,
+) -> Vec<String> {
+    let mut rows = vec![title(ws, file, doc)];
+    let mut next = 0;
+    let mut last_symbol = None;
+    for &hit in found {
+        let symbol = doc.parsed().and_then(|p| p.enclosing(hit));
+        let name = symbol.map(|s| s.full_name());
+        // The line itself shows the name if the match is on the declaration.
+        let on_head = symbol.is_some_and(|s| doc.line_at(s.node.start) == hit);
+        let start = hit.saturating_sub(context).max(next);
+        if name != last_symbol && !on_head && hit >= next {
+            rows.push(format!("# {}", name.as_deref().unwrap_or("(top level)")));
+        } else if context > 0 && start > next && next > 0 {
+            rows.push("--".into());
+        }
+        last_symbol = name;
+        let end = (hit + context + 1).min(doc.lines.len());
+        rows.extend((start..end).map(|i| numbered(doc, i)));
+        next = next.max(end);
+    }
+    rows
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
+    if out.status.success() {
+        Ok(out.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn top_level(dir: &Path) -> Result<PathBuf, String> {
+    let out = git(dir, &["rev-parse", "--show-toplevel"])?;
+    let path = String::from_utf8_lossy(&out).trim_end().to_string();
+    PathBuf::from(path)
+        .canonicalize()
+        .map_err(|e| e.to_string())
+}
+
+pub fn diff(ws: &Workspace, p: &DiffParams) -> Answer {
+    let base = p.base.as_deref().unwrap_or("HEAD");
+    if base.starts_with('-') {
+        return Err("bad `base`".into());
+    }
+    let files: Vec<PathBuf> = if p.paths.is_empty() {
+        let top = top_level(&ws.cwd)?;
+        let mut names = git(
+            &top,
+            &["diff", "--name-only", "--no-renames", "-z", base, "--"],
+        )?;
+        names.extend(git(
+            &top,
+            &["ls-files", "--others", "--exclude-standard", "-z"],
+        )?);
+        let names = String::from_utf8_lossy(&names).to_string();
+        let all = names.split('\0').filter(|n| !n.is_empty());
+        all.map(|n| top.join(n)).filter(|f| ws.allows(f)).collect()
+    } else {
+        let real = p.paths.iter().map(|x| ws.resolve(x));
+        real.collect::<Result<_, _>>()?
+    };
+    let mut out = Out::new(p.budget);
+    let mut full = false;
+    for file in &files {
+        if full {
+            out.omit(ws.show(file));
+            continue;
+        }
+        let rows = diff_file(ws, file, base, p.text)?;
+        if !rows.iter().all(|r| out.line(r)) {
+            full = true;
+            out.omit(format!("{} (part)", ws.show(file)));
+        }
+    }
+    let text = out.finish();
+    Ok(if text.is_empty() {
+        format!("no changes against {base}")
+    } else {
+        text
+    })
+}
+
+fn diff_file(ws: &Workspace, file: &Path, base: &str, text: bool) -> Result<Vec<String>, String> {
+    let name = ws.show(file);
+    // The directory of a deleted file can be deleted too.
+    let dir = file.ancestors().skip(1).find(|d| d.is_dir());
+    let top = top_level(dir.unwrap_or(&ws.cwd))?;
+    let rel = file.strip_prefix(&top).map_err(|e| e.to_string())?;
+    let spec = format!("{base}:{}", rel.to_string_lossy().replace('\\', "/"));
+    let commit = format!("{base}^{{commit}}");
+    git(&top, &["rev-parse", "--verify", "--quiet", &commit])
+        .map_err(|_| format!("no revision `{base}`"))?;
+    let old = match git(&top, &["show", &spec]).map(String::from_utf8) {
+        Ok(Ok(raw)) => Some(Doc::new(raw, file)),
+        Ok(Err(_)) => return Ok(vec![format!("{name} binary file changed")]),
+        Err(_) => None,
+    };
+    if !file.exists() {
+        return Ok(vec![format!("{name} deleted")]);
+    }
+    let new = match ws.load(file) {
+        Ok(doc) => doc,
+        Err(e) => return Ok(vec![e]),
+    };
+    let head = title(ws, file, &new);
+    let Some(old) = old else {
+        let mut rows = outline_file(ws, file, &new, false);
+        rows[0].push_str(" (new file)");
+        return Ok(rows);
+    };
+    if old.version == new.version {
+        return Ok(Vec::new());
+    }
+    let mut rows = vec![head];
+    if text || new.lang.is_none() {
+        rows.extend(diff_lines(&old, &new, true));
+    } else {
+        rows.extend(semantic(&old, &new));
+    }
+    if rows.len() == 1 {
+        rows.push("only whitespace, comments, or order changed".into());
+    }
+    Ok(rows)
+}
