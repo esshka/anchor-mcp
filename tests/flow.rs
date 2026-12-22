@@ -45,7 +45,7 @@ fn edit(file: &str, old: &str, new: &str) -> (Result<String, String>, String) {
     (b.edit(p), b.text(file))
 }
 
-const CASES: [(&str, &str); 32] = [
+const CASES: [(&str, &str); 36] = [
     (
         "a.rs",
         "fn go(t: bool) {\n    if t {\n        A\n    } else {\n        B\n    }\n}\n",
@@ -174,6 +174,22 @@ const CASES: [(&str, &str); 32] = [
         "c.kt",
         "fun a(t: Int) {\n    try {\n        A\n    } catch (e: E) {\n        B\n    }\n}\n",
     ),
+    (
+        "f.swift",
+        "func a() {\n    #if DEBUG\n    A\n    #else\n    B\n    #endif\n}\n",
+    ),
+    (
+        "g.swift",
+        "func a() {\n    #if os(iOS)\n    x()\n    #elseif os(macOS)\n    A\n    #else\n    B\n    #endif\n}\n",
+    ),
+    (
+        "h.swift",
+        "func a() {\n    #if DEBUG\n    A\n    #endif\n    B\n}\n",
+    ),
+    (
+        "i.swift",
+        "func a() {\n    #if DEBUG\n    #if X\n    x()\n    #endif\n    A\n    #else\n    if t {\n        B\n    }\n    #endif\n}\n",
+    ),
 ];
 
 #[test]
@@ -225,6 +241,7 @@ fn a_changed_condition_makes_the_line_stale() {
         ("a.dart", CASES[20].1, "if (t)", "if (!t)"),
         ("a.swift", CASES[24].1, "if t ", "if !t "),
         ("a.kt", CASES[29].1, "if (t)", "if (!t)"),
+        ("f.swift", CASES[32].1, "#if DEBUG", "#if !DEBUG"),
         (
             "m.rb",
             "def a(t)\n  [\n    A\n  ].x if t\nend\n",

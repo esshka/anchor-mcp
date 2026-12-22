@@ -51,7 +51,7 @@ The server keeps snapshots of the files that it showed or wrote. For an old vers
 2. Do the same with the context below. The start and the end of the file are context too.
 3. The two results must give the same position. If one is missing, or they differ, reject.
 4. The first and the last line must be in the same symbol as before, by its full name.
-5. The conditions around the first and the last line must be the same: each `if`, `else`, `match`, `case`, loop, `try`, and their equivalents, with the text of the condition. Without a grammar for the file, this step does not apply.
+5. The conditions around the first and the last line must be the same: each `if`, `else`, `match`, `case`, loop, `try`, and their equivalents, with the text of the condition. In Swift, the `#if`, `#elseif`, and `#else` directives are conditions too. Without a grammar for the file, this step does not apply.
 6. A line comparison of the old and the new text of that symbol must keep the target, at the same position.
    Without a symbol (a different language, or code outside symbols), the comparison is of the full files.
 

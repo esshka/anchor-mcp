@@ -16,7 +16,7 @@ pub struct Step {
 
 /// The steps from the root to the smallest node with these bytes.
 pub fn steps(root: Node, text: &str, bytes: Range<usize>) -> Vec<Step> {
-    let mut out = Vec::new();
+    let mut out = directives(root, text, bytes.start);
     let mut node = root;
     loop {
         let mut cursor = node.walk();
@@ -49,6 +49,39 @@ pub fn steps(root: Node, text: &str, bytes: Range<usize>) -> Vec<Step> {
         out.extend(clojure_step(node, child, text));
         node = child;
     }
+}
+
+/// The open `#if` blocks of Swift. In the grammar, a directive is next to its code, not around it.
+fn directives(root: Node, text: &str, end: usize) -> Vec<Step> {
+    let mut open: Vec<Step> = Vec::new();
+    let mut at = 0;
+    for line in text[..end].split_inclusive('\n') {
+        let word = line.trim_start();
+        let start = at + line.len() - word.len();
+        at += line.len();
+        if !word.starts_with('#') {
+            continue;
+        }
+        // The kind is different in a comment, in a string, and in the other languages.
+        let leaf = root.descendant_for_byte_range(start, start + 1);
+        match leaf.map_or("", |n| n.kind()) {
+            "#if" => open.push(Step {
+                kind: "#if".to_string(),
+                part: None,
+                head: word.trim_end().to_string(),
+            }),
+            "#elseif" | "#else" => {
+                if let Some(step) = open.last_mut() {
+                    step.head += word.trim_end();
+                }
+            }
+            "#endif" => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open
 }
 
 fn clojure_step(node: Node, child: Node, text: &str) -> Option<Step> {
