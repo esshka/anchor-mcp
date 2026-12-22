@@ -200,7 +200,7 @@ pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
     let proof = proof(ws, &path, &cur, p.version.as_deref())?;
     let changes = plan(&cur, &proof, &p.edits).map_err(reject)?;
     let (text, spans) = apply(&cur, &changes);
-    let new = Arc::new(Doc::new(cur.wrap(&text), &path));
+    let new = Arc::new(Doc::after(&cur, &text, &changes, &path));
     if new.version == cur.version {
         return Ok(format!("{} no change", title(ws, &path, &cur)));
     }

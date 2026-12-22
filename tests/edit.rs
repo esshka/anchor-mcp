@@ -118,7 +118,7 @@ fn symbol_checksum_is_a_proof() {
 
 #[test]
 fn python_and_typescript_bodies() {
-    let py = "class A:\n    @staticmethod\n    def f(x):  # why\n        # note\n        return x\n\n    def g(self): return 1\n";
+    let py = "class A:\n    @staticmethod\n    def f(x):  # why\n        # note\n\n        # more\n        return x\n\n    def g(self): return 1\n";
     let ts = "export const add = (a: number) => {\n  return a;\n};\n\nexport class B {\n  run(): void {}\n}\n";
     let b = Bed::new(&[("a.py", py), ("a.ts", ts)]);
     let v = b.version("a.py");
@@ -243,4 +243,50 @@ fn parallel_edits_do_not_lose_work() {
         })
         .collect();
     assert_eq!(b.text("a.txt"), want);
+}
+
+/// The symbols after an edit come from an incremental parse. They must be equal to a full parse.
+#[test]
+fn incremental_parse_is_equal_to_a_full_parse() {
+    let source = include_str!("../src/lang.rs");
+    let b = Bed::new(&[("a.rs", source)]);
+    let path = b.ws.resolve("a.rs").unwrap();
+    let mut doc = b.ws.load(&path).unwrap();
+    let names: Vec<String> = doc
+        .parsed()
+        .unwrap()
+        .symbols
+        .iter()
+        .map(|s| s.full_name())
+        .collect();
+    for (i, name) in names.iter().enumerate() {
+        let next = &names[(i + 5) % names.len()];
+        let _ = b.edit(
+            json!({"path": "a.rs", "version": format!("{:08x}", doc.version), "edits": [
+            {"op": "insert_before", "at": name, "text": format!("// é {i}\nconst N{i}: u8 = 1;\n")},
+            {"op": if i % 3 == 0 { "delete" } else { "insert_after" }, "at": next,
+             "text": if i % 3 == 0 { "" } else { "\n// after" }}]}),
+        );
+        doc = b.ws.load(&path).unwrap();
+        let full = anchor_mcp::doc::Doc::new(doc.raw(), &path);
+        let list = |d: &anchor_mcp::doc::Doc| -> Vec<String> {
+            let p = d.parsed().unwrap();
+            assert!(p.errors.is_empty());
+            p.symbols
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{} {}-{} {:?} {:?}",
+                        s.full_name(),
+                        s.start,
+                        s.end,
+                        s.node,
+                        s.body
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(list(&doc), list(&full), "after edit {i}");
+    }
+    assert!(doc.text.matches("const N").count() > names.len() / 2);
 }

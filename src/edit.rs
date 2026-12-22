@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::anchor::{Anchor, Place, Pos, parse_anchor};
 use crate::doc::Doc;
-use crate::lang::{Lang, Symbol};
+use crate::lang::{Lang, Splice, Symbol};
 use crate::locate::{only, relocate};
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
@@ -183,8 +183,7 @@ fn symbol<'a>(
 }
 
 pub struct Change {
-    span: Range<usize>,
-    text: String,
+    pub splice: Splice,
     insert: bool,
     /// Index in the request.
     pub index: usize,
@@ -215,10 +214,11 @@ pub fn plan(cur: &Doc, proof: &Proof, edits: &[Edit]) -> Result<Vec<Change>, Str
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
-    changes.sort_by_key(|c| (c.span.start, !c.insert, c.index));
+    changes.sort_by_key(|c| (c.splice.span.start, !c.insert, c.index));
     for w in changes.windows(2) {
-        let same_start = !w[0].insert && !w[1].insert && w[0].span.start == w[1].span.start;
-        if w[0].span.end > w[1].span.start || same_start {
+        let same_start =
+            !w[0].insert && !w[1].insert && w[0].splice.span.start == w[1].splice.span.start;
+        if w[0].splice.span.end > w[1].splice.span.start || same_start {
             return Err(format!(
                 "edits {} and {} overlap",
                 w[0].index + 1,
@@ -300,8 +300,7 @@ fn change(
         )?,
     };
     Ok(Change {
-        span,
-        text,
+        splice: Splice { span, text },
         insert: matches!(edit.op, Op::InsertBefore | Op::InsertAfter),
         index,
         op: edit.op,
@@ -349,7 +348,8 @@ fn body(cur: &Doc, s: &Symbol, text: &str) -> Result<(Range<usize>, String), Str
         // Comments between the `:` and the first statement are not in the block node.
         let head = cur.text[..b.start].trim_end();
         let mut row = cur.line_at(head.len().max(1) - 1);
-        while own_line && cur.line(row).trim_start().starts_with('#') {
+        let skip = |l: &str| l.trim().is_empty() || l.trim_start().starts_with('#');
+        while own_line && skip(cur.line(row)) {
             row -= 1;
         }
         let start = if own_line {
@@ -396,11 +396,11 @@ pub fn apply(cur: &Doc, changes: &[Change]) -> (String, Vec<Range<usize>>) {
     let mut spans = Vec::new();
     let mut at = 0;
     for c in changes {
-        out.push_str(&cur.text[at..c.span.start]);
+        out.push_str(&cur.text[at..c.splice.span.start]);
         let start = out.len();
-        out.push_str(&c.text);
+        out.push_str(&c.splice.text);
         spans.push(start..out.len());
-        at = c.span.end;
+        at = c.splice.span.end;
     }
     out.push_str(&cur.text[at..]);
     (out, spans)

@@ -19,6 +19,7 @@ dependencies = [
  "ignore",
  "regex",
  "rmcp",
+ "rustix",
  "schemars",
  "serde",
  "serde_json",

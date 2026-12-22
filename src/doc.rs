@@ -3,7 +3,8 @@ use std::sync::OnceLock;
 
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::lang::{Lang, Parsed, parse};
+use crate::edit::Change;
+use crate::lang::{Lang, Parsed, parse, reparse};
 
 pub struct Line {
     pub start: usize,
@@ -55,19 +56,28 @@ impl Doc {
         }
     }
 
+    /// The next version of `old`, with its symbols made from the old ones.
+    pub fn after(old: &Doc, text: &str, changes: &[Change], path: &Path) -> Doc {
+        let doc = Doc::new(old.wrap(text), path);
+        if let Some(parsed) = doc.lang.and_then(|l| reparse(l, old, changes, &doc)) {
+            let _ = doc.parsed.set(Some(parsed));
+        }
+        doc
+    }
+
     /// The file bytes, for a write or a comparison with the disk.
     pub fn raw(&self) -> String {
         self.wrap(&self.text)
     }
 
     /// Adds the byte order mark back to a changed text of this file.
-    pub fn wrap(&self, text: &str) -> String {
+    fn wrap(&self, text: &str) -> String {
         format!("{}{text}", if self.bom { "\u{feff}" } else { "" })
     }
 
     pub fn parsed(&self) -> Option<&Parsed> {
         self.parsed
-            .get_or_init(|| self.lang.map(|l| parse(l, self)))
+            .get_or_init(|| self.lang.map(|l| parse(l, self, None)))
             .as_ref()
     }
 

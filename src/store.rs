@@ -141,6 +141,10 @@ impl Workspace {
         tmp.write_all(new.raw().as_bytes()).map_err(fail)?;
         let mode = fs::metadata(path).map_err(fail)?.permissions();
         tmp.as_file().set_permissions(mode).map_err(fail)?;
+        // Not `sync_data`: on macOS it flushes the drive, which takes about 20 ms.
+        #[cfg(unix)]
+        rustix::fs::fsync(tmp.as_file()).map_err(|e| fail(e.into()))?;
+        #[cfg(not(unix))]
         tmp.as_file().sync_data().map_err(fail)?;
         if self.read(path)? != old.raw() {
             return Err(format!(

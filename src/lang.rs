@@ -1,9 +1,10 @@
 use std::ops::Range;
 use std::path::Path;
 
-use tree_sitter::{Node, Parser};
+use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 
 use crate::doc::Doc;
+use crate::edit::Change;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -37,6 +38,7 @@ pub struct SyntaxError {
 pub struct Parsed {
     pub symbols: Vec<Symbol>,
     pub errors: Vec<SyntaxError>,
+    tree: Tree,
 }
 
 impl Lang {
@@ -129,13 +131,49 @@ impl Parsed {
     }
 }
 
-pub fn parse(lang: Lang, doc: &Doc) -> Parsed {
+/// Replaces the bytes `span` with `text`.
+pub struct Splice {
+    pub span: Range<usize>,
+    pub text: String,
+}
+
+/// Parses the result of an edit from the tree of the old version, which is much faster.
+/// The changes are in file order. Gives `None` if the result has syntax errors, because
+/// the error recovery can then differ from a full parse.
+pub fn reparse(lang: Lang, old: &Doc, changes: &[Change], new: &Doc) -> Option<Parsed> {
+    let mut tree = old.parsed()?.tree.clone();
+    let point = |byte: usize| {
+        let row = old.line_at(byte);
+        let start = old.lines.get(row).map_or(old.text.len(), |l| l.start);
+        Point::new(row, byte - start)
+    };
+    // From the end, so that the old positions of the other changes stay correct.
+    for s in changes.iter().rev().map(|c| &c.splice) {
+        let start = point(s.span.start);
+        let rows = s.text.matches('\n').count();
+        let column = match s.text.rfind('\n') {
+            Some(i) => s.text.len() - i - 1,
+            None => start.column + s.text.len(),
+        };
+        tree.edit(&InputEdit {
+            start_byte: s.span.start,
+            old_end_byte: s.span.end,
+            new_end_byte: s.span.start + s.text.len(),
+            start_position: start,
+            old_end_position: point(s.span.end),
+            new_end_position: Point::new(start.row + rows, column),
+        });
+    }
+    Some(parse(lang, new, Some(&tree))).filter(|p| p.errors.is_empty())
+}
+
+pub fn parse(lang: Lang, doc: &Doc, old: Option<&Tree>) -> Parsed {
     let mut parser = Parser::new();
     parser
         .set_language(&lang.grammar())
         .expect("grammar version agrees with tree-sitter");
     let tree = parser
-        .parse(&doc.text, None)
+        .parse(&doc.text, old)
         .expect("no timeout or cancellation is set");
     let mut walk = Walk {
         lang,
@@ -148,6 +186,7 @@ pub fn parse(lang: Lang, doc: &Doc) -> Parsed {
     Parsed {
         symbols: walk.symbols,
         errors,
+        tree,
     }
 }
 
