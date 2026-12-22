@@ -207,7 +207,7 @@ footer span { margin-right: auto; }
     </div>
     <ol class="steps">
       <li><h3>Prove that the agent saw this code</h3><p>Each output has a file version. An edit sends it back.</p></li>
-      <li><h3>Find the code if the file changed</h3><p>Line edits follow the code only when the lines above and the lines below both point to the same place. If there is doubt, Anchor rejects the edit.</p></li>
+      <li><h3>Find the code if the file changed</h3><p>Line edits follow the code only in the same function, and only when the lines above and below agree. If there is doubt, Anchor rejects the edit.</p></li>
       <li><h3>Apply all the edits in memory</h3><p>One call can change many files. All the edits apply, or none do.</p></li>
       <li><h3>Check the syntax</h3><p>An edit that adds a syntax error is not written.</p></li>
       <li><h3>Replace the file in one step</h3><p>Anchor compares the file with the disk one last time. A lock keeps other Anchor servers out.</p></li>
@@ -249,7 +249,7 @@ footer span { margin-right: auto; }
           <tr><th scope="row">Edit a function by name</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
           <tr><th scope="row">Function boundaries</th><td class="us">From the syntax tree</td><td>Estimated from braces or indentation</td><td class="no">No block edits</td></tr>
           <tr><th scope="row">What a range edit checks</th><td class="us">Every line</td><td>The first line</td><td>Every line that was read</td></tr>
-          <tr><th scope="row">If the code moved</th><td class="us">Follows it to any line, if the lines above and below agree</td><td>Rejects, and asks for a new read</td><td>Rejects, and asks for a new read</td></tr>
+          <tr><th scope="row">If the code moved</th><td class="us">Follows it, if it is in the same function and the code around it agrees</td><td>Rejects, and asks for a new read</td><td>Rejects, and asks for a new read</td></tr>
           <tr><th scope="row">New syntax errors</th><td class="us">Rejected before the write</td><td class="no">Not checked</td><td class="no">Not checked</td></tr>
           <tr><th scope="row">How it writes</th><td class="us">Atomic, always with a lock</td><td>Directly, lock optional</td><td>Atomic, no lock</td></tr>
           <tr><th scope="row">Undo an edit</th><td class="us">Yes, while the server runs</td><td class="no">No</td><td class="no">No</td></tr>
@@ -264,7 +264,7 @@ footer span { margin-right: auto; }
         </tbody>
       </table>
     </div>
-    <p class="fine">From the source of Anchor 0.1.0, Hashline 0.10.0, and TrueLine 2.13.1, on 22 December 2026.</p>
+    <p class="fine">From the source of Anchor 0.2.0, Hashline 0.10.0, and TrueLine 2.13.1, on 22 December 2026.</p>
   </div>
 </section>
 
@@ -295,7 +295,7 @@ codex plugin add anchor@anchor</pre></div></div>
   </div>
 </section>
 
-<footer><div class="wrap"><span>Anchor 0.1.0</span><a href="https://github.com/esshka/anchor-mcp">Source code</a><a href="https://github.com/esshka/anchor-mcp/blob/main/docs/DESIGN.md">Protocol</a><a href="https://github.com/esshka/anchor-mcp/blob/main/CHANGELOG.md">Changelog</a></div></footer>
+<footer><div class="wrap"><span>Anchor 0.2.0</span><a href="https://github.com/esshka/anchor-mcp">Source code</a><a href="https://github.com/esshka/anchor-mcp/blob/main/docs/DESIGN.md">Protocol</a><a href="https://github.com/esshka/anchor-mcp/blob/main/CHANGELOG.md">Changelog</a></div></footer>
 
 <script>
 // Tags and answers are real output of anchor 0.1.0 for these files.

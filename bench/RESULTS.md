@@ -1,21 +1,23 @@
 # Benchmark Results
 
-Date: 2026-12-22. Computer: Apple silicon, macOS. `anchor-mcp` 0.1.0.
+Date: 2026-12-22. Computer: Apple silicon, macOS. `anchor-mcp` 0.2.0 for sections 1 and 2.
 
 ## 1. Latency and relocation
 
 `cargo run --release --example bench`
 
 ```text
-file: 99 KB
-read symbol, warm, p95: 0.05 ms
-read 100 lines, warm, p95: 0.15 ms
-edit with syntax check, p95: 1.17 ms
-full parse, p95: 9.65 ms
-relocated: 4360 of 4377 (99.6%), wrong: 0
+file: 92 KB
+read symbol, warm, p95: 0.17 ms
+read 100 lines, warm, p95: 0.18 ms
+edit with syntax check, p95: 1.18 ms
+full parse, p95: 9.49 ms
+relocated, valid code after the change: 4520 of 4539 (99.6%), wrong: 0
+relocated, broken code after the change: 3513 of 4539 (77.4%), wrong: 0
 ```
 
-A relocation target is each line and each block of 3 and 10 lines of `src/lang.rs`. The other agent adds 7 lines, and sometimes deletes 1 or 2, at a different place.
+A relocation target is each line and each block of 3 and 10 lines of `src/lang.rs`. The other agent adds 7 lines at a different place. In the broken case, the lines are from random places and it deletes 1 or 2, so the file has syntax errors and Anchor rejects more.
+`tests/audit.rs` makes functions with almost equal lines and changes them at random. In 143,605 relocations, no edit went to a different function. In 0.8%, an equal line in the same function had a different origin.
 `tests/rebase.rs` has a harder test with 20,000 random files, with copies and deletions. For lines of real code, it found no wrong position.
 
 ## 2. Tokens
@@ -46,7 +48,7 @@ Hashline is commit `fae5fca`. TrueLine is commit `fc94560`. The fixture is the s
 | Warm read p95, 100 KB: less than 5 ms | Obeyed, section 1 |
 | Edit p95: less than 10 ms | Obeyed, section 1 |
 | Relocation of moved code: 95% or more | Obeyed, section 1 |
-| Wrong relocations: 0 | 0 in the two tests with real code |
+| Wrong relocations: 0 | 0 in the tests with real code. Version 0.1.0 had errors that these tests did not find: `CHANGELOG.md` |
 | MCP tools: 6 or fewer | 6 |
 
 ## 4. How to read these numbers

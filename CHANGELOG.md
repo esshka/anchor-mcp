@@ -7,6 +7,8 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - Edit many files with one `anchor_edit` call. All edits in all files apply, or none. [BL-049]
@@ -15,6 +17,13 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 ### Changed
 
 - **Breaking:** `anchor_edit` and `anchor edit` take `files: [{path, version, edits, restore}]`. Before, `path`, `version`, `edits`, and `restore` were at the top level. Update the plugin and the binary together. [BL-049]
+
+### Fixed
+
+- Do not move a line or range edit to a different function that has similar lines. [BL-025]
+- Do not let a short symbol name with a checksum select a different symbol. Without a known version, a symbol checksum needs the full name. [BL-026]
+- Do not use an older snapshot to place a range that has a checksum but no version. Send `version` if the range moved. [BL-027]
+- Reject `replace` and `delete` of a symbol that shares a line or a declaration with other code. Before, the other code was deleted. [BL-028]
 
 ## [0.1.0] - 2026-12-22
 
@@ -35,4 +44,5 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - Publish the project with the MIT license. Install it from `github.com/esshka/anchor-mcp`. [BL-018]
 - Require Rust 1.90 or later, because `tree-sitter` needs it. The documents said 1.89. [BL-022]
 
+[0.2.0]: https://github.com/esshka/anchor-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/esshka/anchor-mcp/releases/tag/v0.1.0

@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-050`
+**Next ID:** `BL-051`
 
 ## Active Items
 
@@ -86,44 +86,9 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## Completed (Unreleased)
 
-### BL-016: Measure with live agents
-
-- **ID:** BL-016
-- **Title:** Measure with live agents
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `TEST`
-- **Goal:** Know the real token cost, retries included.
-- **Scope:**
-  - `bench/`. It costs API money.
-- **Acceptance Criteria:**
-  - When the test runs, it compares full Codex and Claude Code sessions with each tool.
-- **Approval:** The user approved this item on 2026-12-22.
-- **Result:** 90 sessions in clean clients, all correct. Claude Code: 20% less cost. Codex: more tokens and time. `bench/RESULTS.md` section 6.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
-### BL-049: Edit many files in one call
-
-- **ID:** BL-049
-- **Title:** Edit many files in one call
-- **Status:** `DONE`
-- **Priority:** `P1`
-- **Type:** `FEAT`
-- **Goal:** Use fewer calls and less text for a change, as the first step of `BL-024`.
-- **Scope:**
-  - `src/edit.rs`, `src/ops.rs`, `plugin/`, `integrations/`. The rules for a proof do not change.
-- **Acceptance Criteria:**
-  - When one file of a call has an error, the server writes nothing in all files.
-  - When a write fails, the server writes the old content of the earlier files back.
-  - When an agent uses `substitute`, only whole words in the given place change.
-- **Approval:** The user approved this item on 2026-12-22.
-- **Result:** Tests: all of `tests/batch.rs`. Live sessions: `bench/RESULTS.md` section 7.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
 ## Archive Index
 
 | Version | Date | Items | IDs | File |
 | --- | --- | --- | --- | --- |
+| 0.2.0 | 2026-12-22 | 7 | BL-016, BL-025 to BL-028, BL-049 to BL-050 | [`docs/backlog/v0.2.md`](docs/backlog/v0.2.md) |
 | 0.1.0 | 2026-12-22 | 18 | BL-001 to BL-011, BL-015, BL-018 to BL-023 | [`docs/backlog/v0.1.md`](docs/backlog/v0.1.md) |

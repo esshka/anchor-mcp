@@ -1,6 +1,6 @@
 # Architecture
 
-Version: 0.1.0. `docs/DESIGN.md` gives the behavior. This file gives the code structure.
+Version: 0.2.0. `docs/DESIGN.md` gives the behavior. This file gives the code structure.
 
 ## 1. Modules
 

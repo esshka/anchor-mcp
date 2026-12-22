@@ -33,7 +33,7 @@ One call can change many files. To change only some words, for example in a rena
 Before the write, Anchor does these checks:
 
 1. **Is the code the same as the agent saw?** If not, Anchor rejects the edit and writes nothing.
-2. **Did the code move?** Then the edit follows it, but only if the place is certain.
+2. **Did the code move?** Then the edit follows it, but only in the same function, and only if the place is certain.
 3. **Does the edit add a syntax error?** Then Anchor rejects it.
 
 Anchor can also show the outline of a file, only the lines that changed since the last read, and the symbols that changed since a Git revision.
@@ -47,7 +47,7 @@ Symbol names work in Rust, Go, TypeScript, JavaScript, and Python. Line and rang
 | Edit a function by name | Yes | No | No |
 | Function boundaries | From the syntax tree | Estimated from braces or indentation | No block edits |
 | What a range edit checks | Every line | The first line | Every line that was read |
-| If the code moved | Follows it to any line, if the lines above and below agree | Rejects, and asks for a new read | Rejects, and asks for a new read |
+| If the code moved | Follows it, if it is in the same function and the code around it agrees | Rejects, and asks for a new read | Rejects, and asks for a new read |
 | New syntax errors | Rejected before the write | Not checked | Not checked |
 | How it writes | Atomic, always with a lock | Directly, lock optional | Atomic, no lock |
 | Undo an edit | Yes, while the server runs | No | No |
@@ -60,7 +60,7 @@ Symbol names work in Rust, Go, TypeScript, JavaScript, and Python. Line and rang
 | Tools | 6 | 8 | 6 |
 | Written in | Rust | Rust | TypeScript |
 
-This is for the MCP servers, from the source of Anchor 0.1.0, Hashline 0.10.0, and TrueLine 2.13.1, on 2026-12-22.
+This is for the MCP servers, from the source of Anchor 0.2.0, Hashline 0.10.0, and TrueLine 2.13.1, on 2026-12-22.
 
 Tokens for the same six tasks, made by a script:
 
