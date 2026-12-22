@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::anchor::{Anchor, Place, Pos, parse_anchor};
 use crate::doc::Doc;
 use crate::lang::{Lang, Splice, Symbol};
-use crate::locate::{only, relocate};
+use crate::locate::{aligned, only, relocate};
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -36,8 +36,8 @@ pub struct Edit {
 pub enum Proof {
     Current,
     Snapshot(Arc<Doc>),
-    /// No usable version. The list has the older versions that the server knows.
-    ChecksumOnly(Vec<Arc<Doc>>),
+    /// No version, or one that the server does not know.
+    ChecksumOnly,
 }
 
 #[derive(Debug)]
@@ -115,32 +115,66 @@ fn lines<'a>(
         symbol: None,
         moved_from: (new_start != start).then_some(a.line),
     };
-    let rebase = |old: &Doc| {
-        let solid = |i: usize| old.line(i).contains(char::is_alphanumeric);
-        relocate(&old.hashes(), start, end, &cur.hashes(), solid).map(at)
-    };
     match proof {
         Proof::Current => check(cur, a, b, sum).map(|_| at(start)),
         Proof::Snapshot(old) => {
             check(old, a, b, sum)
                 .map_err(|e| format!("wrong anchor for version {:08x}: {e}", old.version))?;
-            rebase(old).map_err(|e| format!("stale: {e}"))
+            let solid = |i: usize| old.line(i).contains(char::is_alphanumeric);
+            let new_start = relocate(&old.hashes(), start, end, &cur.hashes(), solid)
+                .map_err(|e| format!("stale: {e}"))?;
+            if same_place(old, start, end, cur, new_start) {
+                Ok(at(new_start))
+            } else {
+                Err("stale: equal lines are now at a different place in the code".into())
+            }
         }
-        Proof::ChecksumOnly(history) => {
+        // An older snapshot is not used here. The caller can mean a newer read of the same text.
+        Proof::ChecksumOnly => {
             if sum.is_none() {
                 return Err("a line anchor needs a known `version`".into());
             }
-            let known = history.iter().find(|d| check(d, a, b, sum).is_ok());
-            if let Some(Ok(found)) = known.map(|old| rebase(old)) {
-                return Ok(found);
-            }
-            check(cur, a, b, sum).map_err(|e| format!("stale: {e}"))?;
+            check(cur, a, b, sum).map_err(|e| format!("stale: {e}. Send `version`"))?;
             let hashes = cur.hashes();
             only(&hashes, &hashes[start..end])
                 .map(at)
                 .ok_or("equal lines occur more than one time: send `version`".into())
         }
     }
+}
+
+/// The lines must be in the same symbol, and a comparison of its two versions must keep them.
+/// Without a symbol, the comparison is of the full files.
+fn same_place(old: &Doc, start: usize, end: usize, new: &Doc, new_start: usize) -> bool {
+    let home = |d: &Doc, a: usize, b: usize| {
+        let name = |line| Some(d.parsed()?.enclosing(line)?.full_name());
+        (name(a), name(b - 1))
+    };
+    let names = home(old, start, end);
+    if names != home(new, new_start, new_start + end - start) {
+        return false;
+    }
+    let region = |d: &Doc| {
+        let name = names.0.as_ref().filter(|n| names.1.as_ref() == Some(n))?;
+        let mut all = d
+            .parsed()?
+            .symbols
+            .iter()
+            .filter(|s| s.full_name() == *name);
+        let first = all.next()?;
+        all.next().is_none().then_some(first.start..first.end)
+    };
+    let (before, after) = match (region(old), region(new)) {
+        (Some(o), Some(n)) => (o, n),
+        _ => (0..old.lines.len(), 0..new.lines.len()),
+    };
+    let place = aligned(
+        &old.hashes()[before.clone()],
+        start - before.start,
+        end - before.start,
+        &new.hashes()[after.clone()],
+    );
+    place.is_some_and(|p| p + after.start == new_start)
 }
 
 fn one<'a>(doc: &Doc, name: &str, found: Vec<&'a Symbol>) -> Result<&'a Symbol, String> {
@@ -177,16 +211,27 @@ fn symbol<'a>(
     };
     let found = match (proof, sum) {
         (Proof::Current, None) => parsed.find(name),
-        (Proof::Snapshot(old), None) => {
-            let before = find_symbol(old, name)?;
+        (Proof::Current, Some(sum)) => equal(parsed.find(name), sum),
+        (Proof::Snapshot(old), _) => {
+            // The old version tells which symbol the name means. It can mean a different one now.
+            let before = symbol(old, &Proof::Current, name, sum)
+                .map_err(|e| format!("wrong anchor for version {:08x}: {e}", old.version))?;
             let full = before.full_name();
             let same_name = parsed.symbols.iter().filter(|s| s.full_name() == full);
             equal(same_name.collect(), old.checksum(before.start, before.end))
         }
-        (Proof::ChecksumOnly(_), None) => {
+        (Proof::ChecksumOnly, None) => {
             return Err("a symbol needs a known `version` or a checksum".into());
         }
-        (_, Some(sum)) => equal(parsed.find(name), sum),
+        (Proof::ChecksumOnly, Some(sum)) => {
+            let full = parsed.find(name);
+            if full.iter().any(|s| !s.is_full_name(name)) {
+                return Err(
+                    "a short name needs a known `version`: send it, or the full name".into(),
+                );
+            }
+            equal(full, sum)
+        }
     };
     if found.is_empty() && !parsed.find(name).is_empty() {
         return Err(format!("stale: `{name}` changed"));
@@ -335,10 +380,17 @@ fn substitute(cur: &Doc, edit: &Edit, at: &Found, index: usize) -> Result<Vec<Ch
     let find = edit.find.as_deref().filter(|f| !f.is_empty());
     let find = lines(find.ok_or("`substitute` needs `find`")?);
     let text = lines(edit.text.as_deref().ok_or("`substitute` needs `text`")?);
-    let scope = match (cur.lines.get(at.start), at.end.checked_sub(1)) {
+    let mut scope = match (cur.lines.get(at.start), at.end.checked_sub(1)) {
         (Some(first), Some(last)) => first.start..cur.lines[last].end,
         _ => 0..0,
     };
+    if let Some(s) = at.symbol {
+        // Other code can be on its first and last line.
+        if cur.line_at(s.node.start) == s.start {
+            scope.start = s.node.start;
+        }
+        scope.end = scope.end.min(s.node.end);
+    }
     let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
     let (first, last) = (word(find.chars().next()), word(find.chars().next_back()));
     let changes: Vec<Change> = cur.text[scope.clone()]
@@ -368,16 +420,32 @@ fn own_lines(cur: &Doc, s: &Symbol) -> Result<(), String> {
     let first = cur.line_at(s.node.start);
     let before = &cur.text[cur.lines[first].start..s.node.start];
     let after = &cur.text[s.node.end.min(cur.lines[s.end - 1].end)..cur.lines[s.end - 1].end];
-    let after = after.trim_start().trim_start_matches([';', ',']).trim();
-    let comment = after.is_empty() || ["//", "/*", "#"].iter().any(|c| after.starts_with(c));
-    if before.trim().is_empty() && comment {
+    if before.trim().is_empty() && no_code(after, cur.lang) && !s.shared {
         Ok(())
     } else {
         Err(format!(
-            "`{}` shares a line with other code: use a line anchor",
+            "`{}` shares a line or a declaration with other code: use a line anchor or `substitute`",
             s.name
         ))
     }
+}
+
+/// True if the rest of a line has only separators and closed comments.
+fn no_code(rest: &str, lang: Option<Lang>) -> bool {
+    let rest = rest
+        .trim_start()
+        .trim_start_matches([';', ','])
+        .trim_start();
+    let line_comment = if lang == Some(Lang::Python) {
+        "#"
+    } else {
+        "//"
+    };
+    if rest.is_empty() || rest.starts_with(line_comment) {
+        return true;
+    }
+    let closed = rest.strip_prefix("/*").and_then(|c| c.split_once("*/"));
+    closed.is_some_and(|(_, next)| no_code(next, lang))
 }
 
 fn indent_of(line: &str) -> &str {

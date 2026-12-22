@@ -191,11 +191,7 @@ fn proof(ws: &Workspace, path: &Path, cur: &Doc, version: Option<&str>) -> Resul
     }
     Ok(match version.and_then(|v| ws.snapshot(path, v)) {
         Some(old) => Proof::Snapshot(old),
-        None => {
-            let mut history = ws.history(path);
-            history.retain(|d| d.version != cur.version);
-            Proof::ChecksumOnly(history)
-        }
+        None => Proof::ChecksumOnly,
     })
 }
 

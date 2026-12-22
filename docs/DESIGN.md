@@ -42,6 +42,12 @@ The server keeps snapshots of the files that it showed or wrote. For an old vers
    Use the shortest context that occurs exactly one time in the snapshot and one time in the current file.
 2. Do the same with the context below. The start and the end of the file are context too.
 3. The two results must give the same position. If one is missing, or they differ, reject.
+4. The first and the last line must be in the same symbol as before, by its full name.
+5. A line comparison of the old and the new text of that symbol must keep the target, at the same position.
+   Without a symbol (a different language, or code outside symbols), the comparison is of the full files.
+
+Steps 4 and 5 are necessary because the context can agree at a wrong place. If two agents exchange similar lines between two functions, steps 1 to 3 find the line in the wrong function. Version 0.1.0 had this error.
+If the new file has syntax errors, its symbols are not reliable, and more edits are rejected.
 
 One side is not sufficient. If an agent deletes a function, the `}` of the function above it gets the same lines below.
 The random test in `tests/rebase.rs` found this error in the first version.
@@ -49,9 +55,16 @@ The random test in `tests/rebase.rs` found this error in the first version.
 The old position is not evidence. The result line shows `moved 43 -> 58`.
 If a line of the target changed, no window agrees, and the edit is rejected.
 
-A symbol is found by its full path. Its checksum in the snapshot and in the current file must be equal.
+A symbol is found by its full path. Its checksum in the snapshot and in the current file must be equal. The snapshot tells which symbol a short name means, also if the call has a checksum.
 
-If there is no snapshot (a server restart, or the CLI), a range with a checksum is accepted only at its old position, and only if its text is unique in the file.
+If the call has no version, or a version that the server does not know:
+
+- A range with a checksum is accepted only at its old position, and only if its text is unique in the file.
+- A symbol with a checksum is accepted only with its full name.
+
+The server does not look for an older snapshot that agrees, because the caller can mean a newer read of the same text.
+
+A symbol edit is rejected if other code is on its first or last line, or if its declaration has more names (`let a = 1, b = 2`).
 
 ## 5. Edits
 

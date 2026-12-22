@@ -1,9 +1,11 @@
 //! Latency and relocation rates. Run: `cargo run --release --example bench`
 use std::fs;
+use std::sync::Arc;
 use std::time::Instant;
 
+use anchor_mcp::anchor::parse_anchor;
 use anchor_mcp::doc::Doc;
-use anchor_mcp::locate::relocate;
+use anchor_mcp::edit::{Proof, resolve};
 use anchor_mcp::ops::{self, EditParams, ReadParams};
 use anchor_mcp::store::Workspace;
 
@@ -84,34 +86,41 @@ fn main() -> Result<(), String> {
 
     // Each line of the source is a target. A different agent changes the file at two other places.
     let lines: Vec<&str> = source.lines().collect();
-    let old = Doc::new(source.to_string(), &path);
-    let (mut total, mut good, mut wrong) = (0, 0, 0);
-    for size in [1, 3, 10] {
-        for target in 0..lines.len() - size {
-            for (at, remove) in [(target / 2, 0), (target / 3, 2), (target + size + 4, 1)] {
-                let free = at + remove + 2 <= target || at >= target + size + 2;
-                if !free || at + remove > lines.len() {
-                    continue;
-                }
-                let mut ids: Vec<(usize, &str)> = lines.iter().copied().enumerate().collect();
-                let added = (0..7).map(|i| (usize::MAX, lines[(at * 7 + i * 13) % lines.len()]));
-                ids.splice(at..at + remove, added);
-                let text: String = ids.iter().map(|(_, l)| format!("{l}\n")).collect();
-                let new = Doc::new(text, &path);
-                let solid = |i: usize| old.line(i).contains(char::is_alphanumeric);
-                total += 1;
-                if let Ok(p) = relocate(&old.hashes(), target, target + size, &new.hashes(), solid)
-                {
-                    let right = ids[p].0 == target && ids[p + size - 1].0 == target + size - 1;
-                    good += usize::from(right);
-                    wrong += usize::from(!right);
+    let old = Arc::new(Doc::new(source.to_string(), &path));
+    let proof = Proof::Snapshot(old.clone());
+    for (name, broken) in [("valid", false), ("broken", true)] {
+        let (mut total, mut good, mut wrong) = (0, 0, 0);
+        for size in [1, 3, 10] {
+            for target in 0..lines.len() - size {
+                for (at, remove) in [(target / 2, 0), (target / 3, 2), (target + size + 4, 1)] {
+                    let free = at + remove + 2 <= target || at >= target + size + 2;
+                    if !free || at + remove > lines.len() {
+                        continue;
+                    }
+                    let mut ids: Vec<(usize, &str)> = lines.iter().copied().enumerate().collect();
+                    let new_line = |i: usize| match broken {
+                        true => lines[(at * 7 + i * 13) % lines.len()],
+                        false => ["// a", "// b", "", "// c", "// a", "// d", "//"][i],
+                    };
+                    let added = (0..7).map(|i| (usize::MAX, new_line(i)));
+                    ids.splice(at..at + if broken { remove } else { 0 }, added);
+                    let text: String = ids.iter().map(|(_, l)| format!("{l}\n")).collect();
+                    let new = Doc::new(text, &path);
+                    let anchor = parse_anchor(&old.anchor(target, target + size))?;
+                    total += 1;
+                    if let Ok(found) = resolve(&new, &proof, &anchor) {
+                        let p = found.start;
+                        let right = ids[p].0 == target && ids[p + size - 1].0 == target + size - 1;
+                        good += usize::from(right);
+                        wrong += usize::from(!right);
+                    }
                 }
             }
         }
+        let rate = 100.0 * good as f64 / total as f64;
+        println!(
+            "relocated, {name} code after the change: {good} of {total} ({rate:.1}%), wrong: {wrong}"
+        );
     }
-    println!(
-        "relocated: {good} of {total} ({:.1}%), wrong: {wrong}",
-        100.0 * good as f64 / total as f64
-    );
     Ok(())
 }

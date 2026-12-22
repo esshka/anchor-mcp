@@ -1,3 +1,5 @@
+use similar::{Algorithm, DiffOp, capture_diff_slices};
+
 const MAX_CONTEXT: usize = 8;
 
 /// Marks the start and the end of a file, so that they are context too.
@@ -38,6 +40,20 @@ pub fn relocate(
         (Some(_), Some(_)) => Err("more than one place matches"),
         _ => Err("the lines or their context changed"),
     }
+}
+
+/// The new start of the lines `start..end`, if a comparison of the two texts keeps them.
+/// The context alone can agree at a wrong place: two agents can exchange similar lines.
+pub fn aligned(old: &[u64], start: usize, end: usize, new: &[u64]) -> Option<usize> {
+    let kept = capture_diff_slices(Algorithm::Myers, old, new);
+    kept.iter().find_map(|op| match *op {
+        DiffOp::Equal {
+            old_index,
+            new_index,
+            len,
+        } if old_index <= start && end <= old_index + len => Some(new_index + start - old_index),
+        _ => None,
+    })
 }
 
 /// The position of `needle`, if it occurs exactly one time.

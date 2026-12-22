@@ -118,19 +118,9 @@ impl Workspace {
     }
 
     pub fn snapshot(&self, path: &Path, version: u32) -> Option<Arc<Doc>> {
-        self.history(path)
-            .into_iter()
-            .find(|d| d.version == version)
-    }
-
-    /// Known versions of the file, the most recent first.
-    pub fn history(&self, path: &Path) -> Vec<Arc<Doc>> {
         let all = self.snapshots.lock().unwrap_or_else(|e| e.into_inner());
-        all.iter()
-            .rev()
-            .filter(|(p, _)| p == path)
-            .map(|(_, d)| d.clone())
-            .collect()
+        let found = all.iter().find(|(p, d)| p == path && d.version == version);
+        found.map(|(_, d)| d.clone())
     }
 
     /// Stops other `anchor` processes from a write to this file until the drop.

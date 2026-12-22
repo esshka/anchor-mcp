@@ -27,6 +27,8 @@ pub struct Symbol {
     pub signature: String,
     pub node: Range<usize>,
     pub body: Option<Range<usize>>,
+    /// The declaration has more than one name, for example `let a = 1, b = 2`.
+    pub shared: bool,
 }
 
 pub struct SyntaxError {
@@ -79,6 +81,10 @@ impl Symbol {
         let mut parts: Vec<&str> = self.scope.iter().map(|s| s[0].as_str()).collect();
         parts.push(&self.name);
         parts.join("::")
+    }
+
+    pub fn is_full_name(&self, query: &str) -> bool {
+        self.matches(query) == Some(true)
     }
 
     /// `Some(true)` for the full path, `Some(false)` for a shorter suffix of it.
@@ -225,6 +231,7 @@ struct Decl<'t> {
     receiver: Option<String>,
     body: Option<Node<'t>>,
     has_members: bool,
+    shared: bool,
 }
 
 impl<'t> Decl<'t> {
@@ -235,6 +242,7 @@ impl<'t> Decl<'t> {
             receiver: None,
             body,
             has_members: false,
+            shared: false,
         }
     }
 }
@@ -283,6 +291,7 @@ impl<'d> Walk<'d> {
             signature: self.signature(node, decl.body),
             node: node.byte_range(),
             body: decl.body.map(|b| b.byte_range()),
+            shared: decl.shared,
         });
         if let (true, Some(body)) = (decl.has_members, decl.body) {
             scope.push(if decl.scope_names.is_empty() {
@@ -396,7 +405,11 @@ impl<'d> Walk<'d> {
                 self.go(n.named_child(0)?)
             }
             "type_spec" | "type_alias" | "const_spec" | "var_spec" => {
-                Some(Decl::new(self.field(n, "name")?, None))
+                let mut cursor = n.walk();
+                Some(Decl {
+                    shared: n.children_by_field_name("name", &mut cursor).count() > 1,
+                    ..Decl::new(self.field(n, "name")?, None)
+                })
             }
             _ => None,
         }
@@ -413,8 +426,12 @@ impl<'d> Walk<'d> {
             }),
             "expression_statement" => {
                 let left = n.named_child(0).filter(|c| c.kind() == "assignment")?;
+                let value = left.child_by_field_name("right");
                 let left = left.child_by_field_name("left")?;
-                (left.kind() == "identifier").then(|| Decl::new(self.text(left), None))
+                (left.kind() == "identifier").then(|| Decl {
+                    shared: value.is_some_and(|v| v.kind() == "assignment"),
+                    ..Decl::new(self.text(left), None)
+                })
             }
             _ => None,
         }
@@ -451,14 +468,15 @@ impl<'d> Walk<'d> {
             }
             "lexical_declaration" | "variable_declaration" => {
                 let mut cursor = n.walk();
-                let first = n
+                let mut all = n
                     .named_children(&mut cursor)
-                    .find(|c| c.kind() == "variable_declarator")?;
+                    .filter(|c| c.kind() == "variable_declarator");
+                let first = all.next()?;
                 let value = first.child_by_field_name("value");
-                Some(Decl::new(
-                    self.field(first, "name")?,
-                    value.and_then(function_body),
-                ))
+                Some(Decl {
+                    shared: all.next().is_some(),
+                    ..Decl::new(self.field(first, "name")?, value.and_then(function_body))
+                })
             }
             "public_field_definition" | "field_definition" => {
                 let name = self

@@ -1,5 +1,5 @@
 mod common;
-use anchor_mcp::locate::relocate;
+use anchor_mcp::locate::{aligned, relocate};
 use common::Bed;
 use serde_json::json;
 
@@ -61,8 +61,8 @@ fn range_checksum_without_version() {
         .to_string();
     let edit = json!({"path": "a.txt", "edits": [{"op": "replace", "at": at, "text": "B"}]});
     b.write("a.txt", "0\na\nb\nc\n}\nd\n}\n");
-    b.edit(edit.clone()).unwrap();
-    assert_eq!(b.text("a.txt"), "0\na\nB\n}\nd\n}\n");
+    // Also if the server has the old version: it cannot know which read the caller means.
+    assert!(b.edit(edit.clone()).unwrap_err().contains("Send `version`"));
     // A new server has no snapshots: only the old position is valid.
     let fresh = Bed::new(&[("a.txt", "0\na\nb\nc\n")]);
     assert!(fresh.edit(edit.clone()).unwrap_err().contains("stale"));
@@ -131,7 +131,9 @@ fn random_changes_never_give_a_wrong_position() {
         let solid = |i: usize| old[i].1.contains(char::is_alphanumeric);
         let is_intact = new.windows(end - start).any(|w| *w == old[start..end]);
         intact += usize::from(is_intact);
-        if let Ok(at) = relocate(&hash(&old), start, end, &hash(&new), solid) {
+        let kept = aligned(&hash(&old), start, end, &hash(&new));
+        let found_at = relocate(&hash(&old), start, end, &hash(&new), solid).ok();
+        if let Some(at) = found_at.filter(|at| kept == Some(*at)) {
             wrong[round % 2] += usize::from(new[at..at + end - start] != old[start..end]);
             found += 1;
         }
