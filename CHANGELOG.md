@@ -7,6 +7,8 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
 ### Added
 
 - Add `anchor_read` with line, range, and symbol targets, and the roots of the server. [BL-002]
@@ -23,3 +25,5 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - Obey the `Read` and `Edit` deny rules of Claude Code in all tools and in the CLI. If a settings file is damaged, all calls fail. [BL-015]
 - Publish the project with the MIT license. Install it from `github.com/esshka/anchor-mcp`. [BL-018]
 - Require Rust 1.90 or later, because `tree-sitter` needs it. The documents said 1.89. [BL-022]
+
+[0.1.0]: https://github.com/esshka/anchor-mcp/releases/tag/v0.1.0

@@ -23,6 +23,7 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 | `docs/decisions/` | The decision records. |
 | `docs/PROTOCOLS.md` | The style, changelog, backlog, git, release, and decision rules. |
 | `BACKLOG.md` | The planned and the completed items. |
+| `docs/backlog/` | The completed items of each release. |
 | `CHANGELOG.md` | The changes that a user sees. |
 | `scripts/check_project.py` | The check of the backlog and the changelog. |
 | `.github/workflows/check.yml` | CI: `make check` on Linux and macOS, and a build with the oldest Rust version. |
