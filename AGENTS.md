@@ -12,13 +12,14 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 | --- | --- |
 | `src/` | The library and the `anchor` binary. |
 | `tests/` | The integration tests. |
-| `bench/` | The latency, rebase, and token benchmarks, and their results. |
+| `examples/bench.rs` | The latency and relocation benchmark. |
+| `bench/` | The token script, the live test with real agents, and all results. |
 | `plugin/` | The plugin for Claude Code and Codex: server, skill, session reminder. |
 | `.claude-plugin/` | The marketplace file that points to `plugin/`. |
 | `integrations/` | The instructions that users copy for Codex and Claude Code. |
 | `docs/index.html` | The landing page for GitHub Pages. The demo has real server output. |
 | `docs/DESIGN.md` | The protocol: anchors, proof, rebase, edits, output formats. |
-| `docs/ARCHITECTURE.md` | The modules, the data flow, the limits, and the glossary. |
+| `docs/ARCHITECTURE.md` | The modules, the data flow, the cache, and the glossary. |
 | `docs/RESEARCH.md` | The study of Hashline and TrueLine, and the changes to the first plan. |
 | `docs/decisions/` | The decision records. |
 | `docs/PROTOCOLS.md` | The style, changelog, backlog, git, release, and decision rules. |
@@ -55,6 +56,7 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 | All checks | `make check` |
 | One test | `cargo test <name>` |
 | Latency and rebase benchmark | `cargo run --release --example bench` |
+| Live test with agents. Costs money | `python3 bench/live.py` shows the commands |
 | Start the server | `cargo run -- mcp` |
 
 ## 5. Definition of Done

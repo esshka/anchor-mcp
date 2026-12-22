@@ -5,7 +5,7 @@ description: How to read, search, edit, and review source files with the anchor 
 
 # Anchor workflow
 
-The anchor tools save tokens in two ways: you read only the code that you need, and you never repeat old code to replace it. The server checks each edit against the file, so an edit cannot land on the wrong code.
+The anchor tools save tokens in two ways: you read only the code that you need, and you never repeat old code to replace it. The server checks each edit against the file, and rejects an edit if it is not certain that the code is the code that you saw.
 
 If the tools are deferred, load them in one call: `ToolSearch("+anchor edit read search outline diff verify")`.
 
@@ -24,7 +24,7 @@ Use the built-in tools for files that are not text. Do not use the built-in Edit
 
 ## The version
 
-Each output starts with `path @version`. Send that `version` in `anchor_edit`. It proves that you saw the current file.
+A read, an outline, a search, and an edit show `path @version`. Send that `version` in `anchor_edit`. It proves that you saw the current file.
 
 An edit returns the new version and the new anchors:
 
@@ -106,6 +106,7 @@ Nothing was written, so the file is safe. Read the reason:
 | `is ambiguous` | Use one of the full names or anchors in the error |
 | `new syntax error` | Correct your code. Use `allow_syntax_errors` only if the grammar is wrong and the code is correct |
 | `needs a known version` | Send the version from the latest output, or read the target again |
+| `needs the current version` | `remove`, `rename_to`, `restore`, and `at: "*"` need it. Read the changes with `since`, then decide again |
 | `blocked by a deny rule` | The user does not want you to see or change this file. Do not try a different tool. Tell the user if you need it |
 | `already exists` | A new path never replaces a file. Read the file and edit it, or select a different path |
 | `does not change Git data or Claude settings` | Tell the user. Do not use a different tool for it |
@@ -117,7 +118,7 @@ Nothing was written, so the file is safe. Read the reason:
 
 - To see what changed since your last output: `anchor_read` with `since: "<your version>"`. It returns only the changed lines, not the file.
 - To check old anchors: `anchor_verify`.
-- To undo your last edit: `anchor_edit` with the current `version` and `restore: "<was version>"`. It works while the server runs, and only if nobody edited the file after you.
+- To undo your last edit: `anchor_edit` with the current `version` and `restore: "<was version>"`. It works while the server runs. It replaces the full file: if others changed the file after your edit, do not use it, because it removes their work too. Correct your edit in place of that.
 
 ## Rename a symbol
 

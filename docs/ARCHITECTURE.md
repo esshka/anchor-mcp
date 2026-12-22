@@ -28,7 +28,7 @@ Version: 0.3.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 
 `Workspace` keeps `Arc<Doc>` values, up to 64 MB of source text, the oldest use first out.
 The key is the path and the version, so an entry is never stale. Each load reads the file and compares the bytes.
-The same list is the snapshot store for relocation, deltas, and restore. Symbols are parsed one time for each version.
+The same list is the snapshot store for relocation, deltas, and restore. After an edit of an old version, it also has a text that was never on the disk: what the caller saw, plus its edits. Symbols are parsed one time for each version.
 
 ## 4. Add a language
 

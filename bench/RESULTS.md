@@ -1,6 +1,6 @@
 # Benchmark Results
 
-Date: 2026-12-22. Computer: Apple silicon, macOS. `anchor-mcp` 0.2.0 for sections 1 and 2.
+Date: 2026-12-22. Computer: Apple silicon, macOS. `anchor-mcp` 0.3.0 for sections 1 and 2.
 
 ## 1. Latency and relocation
 
@@ -8,16 +8,16 @@ Date: 2026-12-22. Computer: Apple silicon, macOS. `anchor-mcp` 0.2.0 for section
 
 ```text
 file: 92 KB
-read symbol, warm, p95: 0.17 ms
-read 100 lines, warm, p95: 0.18 ms
-edit with syntax check, p95: 1.18 ms
-full parse, p95: 9.49 ms
+read symbol, warm, p95: 0.11 ms
+read 100 lines, warm, p95: 0.11 ms
+edit with syntax check, p95: 1.76 ms
+full parse, p95: 8.99 ms
 relocated, valid code after the change: 4520 of 4539 (99.6%), wrong: 0
 relocated, broken code after the change: 3513 of 4539 (77.4%), wrong: 0
 ```
 
 A relocation target is each line and each block of 3 and 10 lines of `src/lang.rs`. The other agent adds 7 lines at a different place. In the broken case, the lines are from random places and it deletes 1 or 2, so the file has syntax errors and Anchor rejects more.
-`tests/audit.rs` makes functions with almost equal lines and changes them at random. In 143,605 relocations, no edit went to a different function. In 0.8%, an equal line in the same function had a different origin.
+`tests/audit.rs` makes functions with almost equal lines and changes them at random. A long run had 143,605 relocations, and no edit went to a different function. In 0.8%, an equal line in the same function had a different origin.
 `tests/rebase.rs` has a harder test with 20,000 random files, with copies and deletions. For lines of real code, it found no wrong position.
 
 ## 2. Tokens

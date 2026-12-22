@@ -288,4 +288,6 @@ def check():
         print(task, "->", grade(d, task))
 
 
+if len(sys.argv) < 2:
+    sys.exit(__doc__)
 {"probe": lambda: probe(), "check": lambda: check(), "regrade": lambda: regrade(sys.argv[2]), "report": lambda: report(sys.argv[2]), "run": lambda: run(sys.argv[2], int(sys.argv[3]), sys.argv[4:])}[sys.argv[1]]()

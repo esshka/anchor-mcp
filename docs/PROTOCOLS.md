@@ -132,12 +132,12 @@ Keep this field order: the required fields, then `Approval`, `Result`, `Complete
 ## 5. Branch, Commit, and Pull Request Protocol
 
 1. Use one branch for each item: `bl-012-short-name`. Start it from the default branch.
-2. While the repository has no remote, commit each completed item directly to `main`. After a remote exists, do not commit to `main` directly.
+2. The owner can ask for commits directly on `main`. All other persons use a branch and a pull request.
 3. Write the commit subject in the imperative, with a capital first letter and no period, in 72 characters or fewer.
 4. Put one empty line after the subject. Wrap the body at 72 characters. In the body, write what changed and why.
 5. End the message with an empty line and the trailer `Refs: BL-NNN`. For more items, write `Refs: BL-NNN, BL-MMM`.
 6. The first commit of a repository has no `Refs` trailer.
-7. Give the pull request the subject of the main commit as its title. Fill the pull request template.
+7. Give the pull request the subject of the main commit as its title. In the text, write the item, the change, and the evidence.
 8. Merge with a squash merge. The squash commit keeps the title, the body of the main commit, and the `Refs` trailer. Delete the branch after the merge.
 9. Do not commit, push, or merge without a request from the user. Ask for a confirmation before each push.
 
@@ -161,7 +161,7 @@ Use this procedure only when the user asks for a release.
 3. Select the version. Before `1.0.0`, increase `MINOR` for new features and for changes that break a client. Increase `PATCH` for fixes only. After `1.0.0`, a change that breaks a client increases `MAJOR`.
 4. Write the release item. Take its ID from `Next ID`, and increase `Next ID` by one. It is a `CHORE` item with the title `Release version X.Y.Z` and the priority `P1`. Put it at the top of `Completed (Unreleased)`, not in the summary table. Give it `Approval`, the status `DONE`, the date, and `Version: Unreleased`.
 5. In `CHANGELOG.md`, change `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`. Add a new empty `## [Unreleased]` section above it. Add no entry for the release item.
-6. Write the version `X.Y.Z` in the version field of the package manifest, for example `package.json`, `pyproject.toml`, or `Cargo.toml`, in `plugin/.claude-plugin/plugin.json`, and in the first lines of `docs/ARCHITECTURE.md`. Do not keep a copy in the code.
+6. Write the version `X.Y.Z` in the version field of the package manifest, for example `package.json`, `pyproject.toml`, or `Cargo.toml`, in `plugin/.claude-plugin/plugin.json`, in the first lines of `docs/ARCHITECTURE.md`, and in the comparison notes of `README.md` and `docs/index.html`. Do not keep a copy in the code.
 7. Write the version on the completed items, move them to the archive file, and add the archive row.
 8. Run `make check` again.
 9. When the user asks, commit with the subject `Release version X.Y.Z` and the trailer `Refs: BL-NNN`.

@@ -16,7 +16,7 @@ Agents damage files when they edit from an old view of the file.
 
 - **Tag:** two letters from the `xxh3` hash of the line. Most letter pairs are one token.
 - **Checksum:** 32 bits, 8 hex digits, of all the lines of the block.
-- **Version:** 32 bits, 8 hex digits, of the bytes of the full file. Each output shows it as `path @version`.
+- **Version:** 32 bits, 8 hex digits, of the bytes of the full file. A read, an outline, a search, and an edit show it as `path @version`.
 
 Line endings are not part of a hash. All other characters are.
 `::` and `.` are both valid between the parts of a symbol path. A short path is valid if only one symbol matches it.
@@ -34,7 +34,7 @@ The proof is one of these:
 A line anchor has no checksum, so it always needs `version`.
 If there is no proof, the server rejects the edit and writes nothing.
 
-**What a version covers.** A version says that the caller knows the full file. Thus an answer never gives a version for text that the caller did not see:
+**What a version covers.** A version says that the caller knows the full file. After others changed a file, an edit or a check must not give the caller a version that covers these changes:
 
 - After an edit from an old version, the server returns the version of a text that is not on the disk: the old version plus the edits of the caller. It is a snapshot as all others. An edit in code that others changed is then stale, also if the caller ignores the note `changed after your version`.
 - `anchor_verify`, a dry run, and an error do not show the current version to a caller with an old one.
@@ -71,7 +71,7 @@ If the call has no version, or a version that the server does not know:
 
 The server does not look for an older snapshot that agrees, because the caller can mean a newer read of the same text.
 
-A symbol edit is rejected if other code is on its first or last line, or if its declaration has more names (`let a = 1, b = 2`).
+A symbol edit, with the exception of `substitute`, is rejected if other code is on its first or last line, or if its declaration has more names (`let a = 1, b = 2`).
 
 ## 5. Edits
 
@@ -92,9 +92,9 @@ An agent pays for each call with a new request to the model, so one call for a f
 - `substitute` changes each place where `find` occurs as a whole word: `line` does not match `newline`. `at: "*"` is the full file, and it needs the current version. If there is no match, the edit is rejected.
 - `insert_after` at `0` inserts at the start of the file. It is the only anchor for an empty file.
 
-Sequence: lock all files in path order, then for each file: load, find anchors, apply in memory, check syntax. If all files are correct, write them one after the other: compare with the disk again, write a temporary file, rename.
+Sequence: lock all files in path order, then for each file: load, find anchors, apply in memory, check syntax. If all files are correct, write them one after the other: write a temporary file, compare the target with the disk again, rename.
 
-**More than one file.** A file system cannot rename many files in one step. If a write fails, the server writes the old content of the earlier files back. If a program reads the files between two renames, it can see a mix. If the server stops there, some files are new and some are old.
+**More than one file.** A file system cannot change many files in one step. If one step fails, the server undoes the earlier ones. If a program reads the files between two renames, it can see a mix. If the server stops there, some files are new and some are old.
 
 **Syntax check.** If the file had no syntax errors, a new one rejects the edit. If the file had errors, the edit is rejected only if the number of errors increases. `allow_syntax_errors` disables the check, because a grammar can be older than the language.
 
@@ -106,9 +106,10 @@ Sequence: lock all files in path order, then for each file: load, find anchors, 
 | `rename_to` | Needs the current version. The new path must not exist. `edits` of the entry apply first. The permissions stay |
 | `remove` | Needs the current version. The snapshot stays, so `restore` can write the file again |
 
-The existence of a path is checked again by the system during the write, so a file of a different program is never replaced. After an error, the server undoes the earlier steps. Empty directories that it made can stay.
+The existence of a path is checked again by the system during the write, so a file of a different program is never replaced. After an error, empty directories that the server made can stay. A removed file that comes back gets the default permissions.
 
-**Restore.** `restore: "<version>"` writes an old snapshot back. `version` must be the current version, so a restore cannot remove the work of a different agent.
+**Restore.** `restore: "<version>"` writes an old snapshot back. `version` must be the current version. If the file does not exist, no `version` is necessary.
+A restore replaces the full file. It also removes all changes that others made after the old version, if the caller has read them and thus has the current version.
 
 **Dry run.** `dry_run` does all steps except the write, and returns the diff.
 

@@ -63,7 +63,7 @@ Symbol names work in Rust, Go, TypeScript, JavaScript, and Python. Line and rang
 | If the code moved | Follows it, if it is in the same function and the code around it agrees | Rejects, and asks for a new read | Rejects, and asks for a new read |
 | New syntax errors | Rejected before the write | Not checked | Not checked |
 | How it writes | Atomic, always with a lock | Directly, lock optional | Atomic, no lock |
-| Undo an edit | Yes, while the server runs | No | No |
+| Undo an edit | Yes, for the full file, while the server runs | No | No |
 | File outline | 5 languages | No | 19 languages |
 | Diff by symbol | Yes | No | Yes |
 | Read only what changed | Yes | No | No |
@@ -91,13 +91,13 @@ The script is an ideal agent. Real sessions give smaller differences. These are 
 | Claude Code with Hashline | 11% more | 37% less | 26% less |
 | Codex with Anchor | not known | 10% less | 5% less |
 
-All results were correct in each setup. TrueLine and Hashline are from an earlier run of the same test. In Claude Code, Anchor saves most in a rename or a feature in many files, and small edits cost about the same. In Codex, Anchor is about equal to the built-in tools: it writes less, but it reads 9% more new and 17% more cached tokens.
+All results were correct in each setup. The Anchor numbers are from a build before `v0.2.0`, which already had edits of many files. TrueLine and Hashline are from an earlier run of the same test. In Claude Code, Anchor saves most in a rename or a feature in many files, and small edits cost about the same. In Codex, Anchor is about equal to the built-in tools: it writes less, but it reads 9% more new and 17% more cached tokens.
 
 [`bench/RESULTS.md`](bench/RESULTS.md) has the method, the limits, and all results.
 
 ## Install
 
-You need Rust 1.90 or later.
+You need Rust 1.90 or later, and Git for `anchor_diff`. Anchor is tested on Linux and macOS. It is not tested on Windows.
 
 ```sh
 cargo install --git https://github.com/esshka/anchor-mcp
@@ -127,6 +127,13 @@ codex plugin add anchor@anchor
 
 The server opens files only below its start directory. To allow more, for example a Git worktree, use `anchor mcp --root . --root ../other`.
 
+**Update:** update the program and the plugin together, because the skill describes the tools of the same version. Then start a new session.
+
+```sh
+cargo install --git https://github.com/esshka/anchor-mcp --force
+claude plugin marketplace update anchor && claude plugin update anchor@anchor
+```
+
 ## Tools
 
 | Tool | Purpose |
@@ -148,7 +155,7 @@ anchor edit < edit.json
 anchor diff
 ```
 
-`anchor edit` reads the JSON of the example above from stdin. The CLI has no memory between calls. Thus the rebase of line anchors, `since`, and `restore` work only in the MCP server.
+`anchor edit` reads the JSON of the examples above from stdin. The CLI has no memory between calls. Thus the rebase of line anchors, `since`, and `restore` work only in the MCP server.
 
 ## Block files
 
@@ -165,6 +172,8 @@ The rules apply immediately. [The Claude Code documentation](https://code.claude
 - Anchor can read files such as `.env` below its start directory, unless a rule blocks them. See [Block files](#block-files).
 - It works with UTF-8 text files up to 10 MB. Use a shell command for binary files and for directories.
 - It does not change files in `.git` or the Claude settings, which have the deny rules.
+- `restore` writes an old version of the full file back. It also removes later changes of others in that file.
+- If an agent reads only a part of a file, Anchor cannot know that it did not see the rest.
 - The syntax check does not check types or behavior.
 
 [`docs/DESIGN.md`](docs/DESIGN.md) section 9 has the other limits.

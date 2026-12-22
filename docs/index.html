@@ -252,7 +252,7 @@ footer span { margin-right: auto; }
           <tr><th scope="row">If the code moved</th><td class="us">Follows it, if it is in the same function and the code around it agrees</td><td>Rejects, and asks for a new read</td><td>Rejects, and asks for a new read</td></tr>
           <tr><th scope="row">New syntax errors</th><td class="us">Rejected before the write</td><td class="no">Not checked</td><td class="no">Not checked</td></tr>
           <tr><th scope="row">How it writes</th><td class="us">Atomic, always with a lock</td><td>Directly, lock optional</td><td>Atomic, no lock</td></tr>
-          <tr><th scope="row">Undo an edit</th><td class="us">Yes, while the server runs</td><td class="no">No</td><td class="no">No</td></tr>
+          <tr><th scope="row">Undo an edit</th><td class="us">Yes, for the full file, while the server runs</td><td class="no">No</td><td class="no">No</td></tr>
           <tr><th scope="row">File outline</th><td class="us">5 languages</td><td class="no">No</td><td>19 languages</td></tr>
           <tr><th scope="row">Diff by symbol</th><td class="us">Yes</td><td class="no">No</td><td>Yes</td></tr>
           <tr><th scope="row">Read only what changed</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
@@ -271,7 +271,7 @@ footer span { margin-right: auto; }
 <section id="install">
   <div class="wrap">
     <h2>Install</h2>
-    <p class="lead">Build the <code>anchor</code> program with Rust 1.90 or later. Then add the plugin, which has the server, a skill, and a short reminder for the agent.</p>
+    <p class="lead">Build the <code>anchor</code> program with Rust 1.90 or later, on Linux or macOS. Then add the plugin, which has the server, a skill, and a short reminder for the agent.</p>
     <div class="cmd"><pre>cargo install --git https://github.com/esshka/anchor-mcp</pre></div>
     <div class="install">
       <div><h3>Claude Code</h3><div class="cmd"><pre>claude plugin marketplace add esshka/anchor-mcp
