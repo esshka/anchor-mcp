@@ -7,6 +7,10 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+### Added
+
+- Use symbols, `replace_body`, and the syntax check in Clojure files (`.clj`, `.cljs`, `.cljc`, `.bb`). A method of `defmethod` has its dispatch value in the name: `area :circle`. In these files, `substitute` knows that `user` is not a word in `user-id`. [BL-070]
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

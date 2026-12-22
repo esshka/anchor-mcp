@@ -90,12 +90,14 @@ Details that cause errors:
 - **A symbol includes the comments, attributes, and decorators directly above it.** `replace` replaces them too, so send them again if they must stay. `replace_body` does not touch them.
 - **In Python, the docstring is part of the body.** Include it in `replace_body`.
 - **In Ruby, the `rescue` and `ensure` parts are in the body.** Send them again if they must stay. A method with `=` in place of `end` has no body: use `replace`.
+- **In Clojure, the body is the code after the parameters, or all arities.** Do not send the last `)` of the form. The symbols are `def`, `defn`, `defn-`, `defmacro`, `defmulti`, `defmethod`, `defprotocol`, `defrecord`, `deftype`, and `deftest`. The name of a method has its dispatch value: `area :circle`. For other forms, such as `defroutes`, use line anchors.
+- **In Clojure, `-`, `?`, `!`, `*`, `>`, and similar characters are part of a word.** To rename `User`, also change `->User` and `map->User`.
 - **Only `replace_body` corrects the indentation.** For the other operations, send the exact indentation.
 - **`insert_after` adds no empty line.** Start `text` with `\n` if you want one.
 - **Copy anchors from an output.** The two letters are a hash. You cannot calculate them.
 - `text` is code only, without the `42:ab|` prefixes.
 
-Symbols work in Rust, Go, TypeScript, JavaScript, Python, and Ruby. In other files, use line anchors.
+Symbols work in Rust, Go, TypeScript, JavaScript, Python, Ruby, and Clojure. In other files, use line anchors.
 
 ## If an edit is rejected
 

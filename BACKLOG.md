@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-070`
+**Next ID:** `BL-071`
 
 ## Active Items
 
@@ -85,6 +85,27 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Result:** After `BL-049`, the output tokens (-10%) and the time (-5%) obey the criterion. The new input tokens (+9%) and the cached input tokens (+17%) do not. `bench/RESULTS.md` section 7.
 
 ## Completed (Unreleased)
+
+### BL-070: Add Clojure symbols
+
+- **ID:** BL-070
+- **Title:** Add Clojure symbols
+- **Status:** `DONE`
+- **Priority:** `P2`
+- **Type:** `FEAT`
+- **Goal:** Use symbols and the syntax check in Clojure, because line anchors alone need more reads and do not find broken code.
+- **Scope:**
+  - `src/clojure.rs`, `src/lang.rs`, `src/edit.rs`, `Cargo.toml`, the tests, and the documents. The tools and their parameters do not change.
+  - Only these words make a symbol: `def`, `defn`, `defn-`, `defmacro`, `defmulti`, `defmethod`, `defprotocol`, `defrecord`, `deftype`, `deftest`.
+- **Acceptance Criteria:**
+  - When a file is Clojure, the outline shows the definitions with these words.
+  - When an edit uses `replace_body` on a function, the head and the last `)` stay.
+  - When an edit breaks the brackets of a Clojure file, the server rejects it.
+  - When `substitute` gets `user`, it does not change `user-id` or `user?`.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `tests/clojure.rs` has a test for each criterion. A manual check read 3456 Clojure files from local libraries. In the 3420 files that the `edamame` reader accepts, all 71044 names agree with that reader. It also made 10557 `replace_body` edits, and all of them are correct. The parser is `tree-sitter-clojure-orchard`, because it is newer than `tree-sitter-clojure`. Limits: `defonce` and custom words are not symbols. The methods in a protocol, a record, or a type are not symbols. A form that ends on the line of an outer `)` accepts `substitute` and line anchors only. `s/defn` with a return type has no body. A function with the name `*` needs line anchors, because `*` is the full file
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
 
 ## Archive Index
 
