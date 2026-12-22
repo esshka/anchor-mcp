@@ -1,0 +1,113 @@
+# anchor-mcp Protocol
+
+## 1. Purpose
+
+Agents lose tokens when they read full files and when they repeat old text to replace it.
+Agents damage files when they edit from an old view of the file.
+`anchor-mcp` solves the two problems with anchors: short references to code that the server verifies before each write.
+
+## 2. Anchors
+
+| Level | Form | Example |
+| --- | --- | --- |
+| Line | `line:tag` | `43:kd` |
+| Range | `line:tag-line:tag[@checksum]` | `42:ab-64:fx@8acd91ef` |
+| Symbol | `path[@checksum]` | `UserService::authenticate@8acd91ef` |
+
+- **Tag:** two letters from the `xxh3` hash of the line. Most letter pairs are one token.
+- **Checksum:** 32 bits, 8 hex digits, of all the lines of the block.
+- **Version:** the checksum of the full file. Each output shows it as `path @version`.
+
+Line endings are not part of a hash. All other characters are.
+`::` and `.` are both valid between the parts of a symbol path. A short path is valid if only one symbol matches it.
+A symbol includes the comments, attributes, and decorators directly above it. What `anchor_read` shows for a symbol is what `replace` changes.
+
+## 3. Proof
+
+An edit needs a 32-bit proof that the agent saw the current code. A tag is not a proof. It only finds a wrong line number.
+The proof is one of these:
+
+1. The `version` of the call is equal to the version of the file. All positions are then exact.
+2. The `version` is old, but the server has the snapshot of it. The server then relocates the anchor (section 4).
+3. The anchor has a checksum that agrees with the current code.
+
+A line anchor has no checksum, so it always needs `version`.
+If there is no proof, the server rejects the edit, writes nothing, and shows the current lines.
+
+## 4. Smart rebase
+
+The server keeps snapshots of the files that it showed or wrote. For an old version, it takes the exact target lines from the snapshot and finds them in the current file:
+
+1. Make windows: the target lines plus 1 to 8 context lines above, below, or on both sides.
+   A window is usable only if its context has a line with a letter or a digit.
+2. A window is evidence only if it occurs exactly one time in the snapshot and one time in the current file.
+3. All evidence must give the same position. If there is no evidence, or two positions, reject.
+
+The old position is not evidence. The result line shows `moved 43 -> 58`.
+If a line of the target changed, no window agrees, and the edit is rejected.
+
+A symbol is found by its full path. Its checksum in the snapshot and in the current file must be equal.
+
+If there is no snapshot (a server restart, or the CLI), a range with a checksum is accepted only at its old position, and only if its text is unique in the file.
+
+## 5. Edits
+
+One call edits one file. All edits apply, or none.
+
+| `op` | Line or range | Symbol |
+| --- | --- | --- |
+| `replace` | Replaces the lines | Replaces the full symbol |
+| `delete` | Deletes the lines | Deletes the full symbol |
+| `insert_before`, `insert_after` | Inserts lines | Inserts lines |
+| `replace_body` | Not valid | Replaces the text between the braces, or the Python block |
+
+- All anchors refer to the file before the call. Overlapping edits are rejected.
+- `text` has no line prefixes. One newline at the end is optional. An empty `text` is an error: use `delete`.
+- `replace_body` corrects the indentation if the first line does not have the indentation of the body. If it does, the text is used as it is.
+- `insert_after` at `0` inserts at the start of the file. It is the only anchor for an empty file.
+
+Sequence: lock, load, find anchors, apply in memory, check syntax, compare the file on the disk again, write a temporary file, rename.
+
+**Syntax check.** If the file had no syntax errors, a new one rejects the edit. If the file had errors, the edit is rejected only if the number of errors increases. `allow_syntax_errors` disables the check, because a grammar can be older than the language.
+
+**Restore.** `restore: "<version>"` writes an old snapshot back. `version` must be the current version, so a restore cannot remove the work of a different agent.
+
+**Dry run.** `dry_run` does all steps except the write, and returns the diff.
+
+## 6. Output
+
+```text
+src/auth.rs @5b1f09aa
+# UserService::authenticate 42:ab-44:fx@8acd91ef
+42:ab|fn authenticate(user: &User) -> bool {
+43:kd|    user.is_active
+44:fx|}
+```
+
+| Mode of the plan | How to get it |
+| --- | --- |
+| `map` | `anchor_outline` with `map: true` |
+| `outline` | `anchor_outline` |
+| `compact` | `anchor_read` with `compact: true`: no line prefixes. Sufficient for symbol edits. |
+| `full` | `anchor_read` with a path only |
+| `delta` | `anchor_read` with `since: "<version>"`: only the changed lines |
+
+`budget` is the maximum output in tokens. The server estimates 3 bytes for each token, which is higher than the usual count for code. It stops at a full line and lists the targets that did not fit, in a form that the agent can send again.
+
+## 7. Tools
+
+`anchor_outline`, `anchor_read`, `anchor_search`, `anchor_edit`, `anchor_diff`, `anchor_verify`.
+`anchor_diff` compares symbols with a Git revision: added, removed, renamed, signature, body.
+
+## 8. Security
+
+- The MCP server opens files only below its roots: the start directory, or each `--root`. Symbolic links are resolved first. This matters because clients such as Codex do not put MCP servers in their sandbox.
+- The CLI has no such limit. The user runs it directly.
+- Files larger than 10 MB, binary files, and files that are not UTF-8 are rejected.
+- The server does not read the deny rules of the client (`BL-015`). It can read `.env` below a root.
+
+## 9. Limits
+
+- Between the last comparison and the rename there is a very short time in which a program that does not use the lock can write. That write is lost.
+- A write replaces the inode. It keeps the permissions, but not hard links or extended attributes.
+- `replace_body` can move the lines of a multi-line string when it corrects the indentation. Send correctly indented text to prevent this.
