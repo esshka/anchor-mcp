@@ -3,6 +3,7 @@ use std::path::Path;
 
 use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 
+use crate::clojure;
 use crate::doc::Doc;
 use crate::edit::Change;
 pub use crate::symbol::{Shared, Symbol};
@@ -16,6 +17,7 @@ pub enum Lang {
     Js,
     Python,
     Ruby,
+    Clojure,
 }
 
 pub struct SyntaxError {
@@ -40,6 +42,7 @@ impl Lang {
             "js" | "mjs" | "cjs" | "jsx" => Lang::Js,
             "py" | "pyi" => Lang::Python,
             "rb" | "rake" | "gemspec" | "ru" | "rbi" => Lang::Ruby,
+            "clj" | "cljs" | "cljc" | "bb" => Lang::Clojure,
             _ => return None,
         })
     }
@@ -53,6 +56,7 @@ impl Lang {
             Lang::Js => tree_sitter_javascript::LANGUAGE.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
+            Lang::Clojure => tree_sitter_clojure_orchard::LANGUAGE.into(),
         }
     }
 
@@ -175,26 +179,29 @@ fn syntax_errors(node: Node, text: &str, out: &mut Vec<SyntaxError>) {
     }
 }
 
-struct Decl<'t> {
-    name: String,
+pub(crate) struct Decl<'t> {
+    pub(crate) name: String,
     /// Names for the scope of the members. Empty: use `name`.
     scope_names: Vec<String>,
     receiver: Option<String>,
     body: Option<Node<'t>>,
     /// The bytes of the body, if they are not the bytes of the `body` node.
-    span: Option<Range<usize>>,
+    pub(crate) span: Option<Range<usize>>,
+    /// A docstring in the head. The signature does not show it.
+    pub(crate) doc: Option<Range<usize>>,
     has_members: bool,
     shared: Option<Shared>,
 }
 
 impl<'t> Decl<'t> {
-    fn new(name: &str, body: Option<Node<'t>>) -> Self {
+    pub(crate) fn new(name: &str, body: Option<Node<'t>>) -> Self {
         Decl {
             name: name.to_string(),
             scope_names: Vec::new(),
             receiver: None,
             body,
             span: None,
+            doc: None,
             has_members: false,
             shared: None,
         }
@@ -234,6 +241,8 @@ impl<'d> Walk<'d> {
                 && let Some(body) = ruby_block(node)
             {
                 self.members(body, scope);
+            } else if self.lang == Lang::Clojure && clojure::is_container(&self.doc.text, node) {
+                self.members(node, scope);
             }
         }
     }
@@ -266,7 +275,7 @@ impl<'d> Walk<'d> {
             scope: scope.clone(),
             start: self.attached_start(node),
             end: end_row + 1,
-            signature: self.signature(node, body.as_ref().map(|b| b.start)),
+            signature: self.signature(node, body.as_ref().map(|b| b.start), decl.doc),
             node: node.start_byte()..end,
             body,
             shared,
@@ -281,10 +290,14 @@ impl<'d> Walk<'d> {
         }
     }
 
-    fn signature(&self, node: Node, body: Option<usize>) -> String {
-        let text = match body {
-            Some(b) => &self.doc.text[node.start_byte()..b],
-            None => self.text(node).lines().next().unwrap_or(""),
+    fn signature(&self, node: Node, body: Option<usize>, doc: Option<Range<usize>>) -> String {
+        let text = &self.doc.text;
+        let text = match (body, doc) {
+            (Some(b), Some(d)) => {
+                &format!("{}{}", &text[node.start_byte()..d.start], &text[d.end..b])
+            }
+            (Some(b), None) => &text[node.start_byte()..b],
+            (None, _) => self.text(node).lines().next().unwrap_or(""),
         };
         let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
         if one_line.chars().count() > 160 {
@@ -305,7 +318,7 @@ impl<'d> Walk<'d> {
                 "comment" | "line_comment" | "block_comment" | "attribute_item"
             ) && !text.starts_with("//!")
                 && !text.starts_with("/*!")
-                && (self.lang != Lang::Ruby || !file_comment(text));
+                && (!matches!(self.lang, Lang::Ruby | Lang::Clojure) || !file_comment(text));
             let row = p.start_position().row;
             let line_start = self.doc.lines[row].start;
             let own_line = self.doc.text[line_start..p.start_byte()].trim().is_empty();
@@ -324,6 +337,7 @@ impl<'d> Walk<'d> {
             Lang::Go => self.go(n),
             Lang::Python => self.python(n),
             Lang::Ruby => self.ruby(n),
+            Lang::Clojure => clojure::classify(&self.doc.text, n),
             _ => self.script(n),
         }
     }
@@ -623,7 +637,7 @@ fn previous(node: Node) -> Option<Node> {
     })
 }
 
-/// A Ruby comment for the file, not for the code below it.
+/// A Ruby comment or a `#!` line for the file, not for the code below it.
 fn file_comment(text: &str) -> bool {
     let words = text.trim_start_matches(['#', ' ']);
     let magic = [

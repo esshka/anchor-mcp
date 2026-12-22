@@ -86,13 +86,13 @@ An agent pays for each call with a new request to the model, so one call for a f
 | `replace` | Replaces the lines | Replaces the full symbol |
 | `delete` | Deletes the lines | Deletes the full symbol |
 | `insert_before`, `insert_after` | Inserts lines | Inserts lines |
-| `replace_body` | Not valid | Replaces the text between the braces, the Python block, or the Ruby code before `end` |
+| `replace_body` | Not valid | Replaces the text between the braces, the Python block, the Ruby code before `end`, or the Clojure code after the parameters |
 | `substitute` | Changes `find` to `text` in the lines | Changes `find` to `text` in the symbol |
 
 - All anchors refer to the file before the call. Overlapping edits are rejected.
 - `text` has no line prefixes. One newline at the end is optional. An empty `text` is an error: use `delete`.
 - `replace_body` corrects the indentation if the first line does not have the indentation of the body. If it does, the text is used as it is.
-- `substitute` changes each place where `find` occurs as a whole word: `line` does not match `newline`. `at: "*"` is the full file, and it needs the current version. If there is no match, the edit is rejected.
+- `substitute` changes each place where `find` occurs as a whole word: `line` does not match `newline`. In Clojure, `user` does not match `user-id`, `user?`, or `->user`. `at: "*"` is the full file, and it needs the current version. If there is no match, the edit is rejected.
 - `insert_after` at `0` inserts at the start of the file. It is the only anchor for an empty file.
 
 Sequence: lock all files in path order, then for each file: load, find anchors, apply in memory, check syntax. If all files are correct, write them one after the other: write a temporary file, compare the target with the disk again, rename.

@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::anchor::{Anchor, Place, Pos, parse_anchor};
+use crate::clojure;
 use crate::doc::Doc;
 use crate::lang::{Lang, Parsed, Splice, Symbol};
 use crate::locate::{aligned, only, relocate};
@@ -414,13 +415,17 @@ fn substitute(cur: &Doc, edit: &Edit, at: &Found, index: usize) -> Result<Vec<Ch
         }
         scope.end = scope.end.min(s.node.end);
     }
-    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-    let (first, last) = (word(find.chars().next()), word(find.chars().next_back()));
+    let is_clojure = cur.lang == Some(Lang::Clojure);
+    let plain = |c: char| c.is_alphanumeric() || c == '_';
+    let before = |c| plain(c) || is_clojure && clojure::is_word(c);
+    let after = |c| plain(c) || is_clojure && clojure::is_word_after(c);
+    let first = find.chars().next().is_some_and(before);
+    let last = find.chars().next_back().is_some_and(after);
     let mut spans: Vec<Range<usize>> = cur.text[scope.clone()]
         .match_indices(&find)
         .map(|(i, _)| scope.start + i..scope.start + i + find.len())
-        .filter(|s| !(first && word(cur.text[..s.start].chars().next_back())))
-        .filter(|s| !(last && word(cur.text[s.end..].chars().next())))
+        .filter(|s| !(first && cur.text[..s.start].chars().next_back().is_some_and(before)))
+        .filter(|s| !(last && cur.text[s.end..].chars().next().is_some_and(after)))
         .collect();
     if let Some(shared) = at.symbol.and_then(|s| s.shared.as_ref()) {
         let is_in = |parts: &[Range<usize>], s: &Range<usize>| {
@@ -471,6 +476,10 @@ fn own_lines(cur: &Doc, s: &Symbol) -> Result<(), String> {
 
 /// True if the rest of a line has only separators and closed comments.
 fn no_code(rest: &str, lang: Option<Lang>) -> bool {
+    if lang == Some(Lang::Clojure) {
+        let rest = rest.trim_start_matches([' ', '\t', ',']);
+        return rest.is_empty() || rest.starts_with(';');
+    }
     let rest = rest
         .trim_start()
         .trim_start_matches([';', ','])
@@ -536,6 +545,13 @@ fn body(cur: &Doc, s: &Symbol, text: &str) -> Result<(Range<usize>, String), Str
             .find(|l| !l.trim().is_empty() && indent_of(l).len() > outer.len())
             .map_or_else(default, |l| indent_of(l).to_string());
         let new = format!("{eol}{}{eol}{outer}", reindent(text, &indent, outer, eol));
+        return Ok((start..b.end, new));
+    }
+    if cur.lang == Some(Lang::Clojure) {
+        let indent = default();
+        // The arities start with their own `(`, after the white space of the head.
+        let start = cur.text[..b.start].trim_end().len();
+        let new = format!("{eol}{}", reindent(text, &indent, &indent, eol));
         return Ok((start..b.end, new));
     }
     if !cur.text[b.clone()].starts_with('{') || !cur.text[b.clone()].ends_with('}') {

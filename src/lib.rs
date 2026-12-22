@@ -1,5 +1,6 @@
 pub mod anchor;
 pub mod batch;
+mod clojure;
 pub mod deny;
 pub mod diff;
 pub mod doc;
