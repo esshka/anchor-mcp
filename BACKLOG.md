@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-072`
+**Next ID:** `BL-073`
 
 ## Active Items
 
@@ -86,139 +86,11 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## Completed (Unreleased)
 
-### BL-042: Apply the output budget consistently
-
-- **ID:** BL-042
-- **Title:** Apply the output budget consistently
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `BUG`
-- **Goal:** Make the size estimate predictable and keep continuation information usable.
-- **Scope:**
-  - `src/render.rs` in `Out`, `src/ops.rs`, `src/edit.rs` in `nearby`, `src/review.rs`, tool descriptions.
-- **Reproduction:**
-  1. Request many valid and missing paths with a small budget. Compare the response byte count with three times the requested token count. Inspect omissions and errors added after rendering.
-  2. Preview a large batch and reject a stale anchor on a long line. Check how much context each response returns and whether any size policy applies.
-- **Acceptance Criteria:**
-  - When a caller sets a budget, headers, errors, omitted targets and continuation text share the documented estimate. Tiny budgets have defined behavior and never imply an incomplete answer is complete.
-  - When a preview or rejection is large, a documented bound limits its output and preserves enough information to retry. Tests include Unicode, long paths and more than 20 omitted targets.
-  - When documentation describes three bytes per token, it identifies this as an estimate and explains how to continue.
-- **Approval:** The user approved this item on 2026-12-22.
-- **Result:** `tests/budget.rs`: `each_answer_obeys_its_budget` tests read, outline, map, search, and diff with 12 budgets, long Unicode paths, 40 files, and 30 errors. `the_omitted_targets_lead_to_the_full_text` follows the omitted targets to the end. `previews_and_rejections_have_a_limit` tests `anchor_edit`. Limits: the report of a successful edit and `anchor_verify` have no limit. Their size depends on the request.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
-### BL-063: Reject conflicting file and directory plans during dry run
-
-- **ID:** BL-063
-- **Title:** Reject conflicting file and directory plans during dry run
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `BUG`
-- **Goal:** Detect impossible path combinations before starting a batch.
-- **Scope:**
-  - `src/batch.rs` in `edit` and `source`, `tests/files.rs`.
-- **Reproduction:**
-  1. Start with no `dir`. Preview `{"files":[{"path":"dir","create":"1"},{"path":"dir/sub","create":"2"}],"dry_run":true}`.
-  2. Repeat with `dry_run` false. Preview describes two successful creations but commit fails because `dir` cannot be both a file and a directory.
-- **Acceptance Criteria:**
-  - When one planned file must also be a directory, preview and commit reject both entry orders before the first write and identify both paths. Include rename destinations.
-  - When two files share a new parent directory, preview succeeds without writing and commit creates both files.
-- **Approval:** The user approved this item on 2026-12-22.
-- **Result:** `a_new_file_cannot_be_a_directory_too` tests both sequences, deeper paths, renames, dry runs, and new files in one new directory. Limit: names that differ only in the case are found during the write, and the call is undone.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
-### BL-064: Preserve newline semantics in adjacent batch edits
-
-- **ID:** BL-064
-- **Title:** Preserve newline semantics in adjacent batch edits
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `BUG`
-- **Goal:** Avoid a spurious blank line when replacing the last line with two adjacent operations.
-- **Scope:**
-  - `src/edit.rs` in `change` and `apply`, `src/batch.rs` in `places`, `tests/edit.rs`.
-- **Reproduction:**
-  1. Write `one\ntwo` without a final newline. Read line 2 and submit `delete` followed by `insert_after` with text `three` at the same anchor in one batch.
-  2. Inspect the bytes. The result is `one\n\nthree`. Repeat with `one\ntwo\n` and observe `one\nthree\n`.
-- **Acceptance Criteria:**
-  - When the input lacks a final newline, the first case yields exactly `one\nthree`. A terminated input keeps its final newline. Cover LF and CRLF.
-  - When the batch succeeds, preview and committed content agree and the returned insertion anchor selects only the inserted text.
-- **Approval:** The user approved this item on 2026-12-22.
-- **Result:** `edits_at_a_last_line_without_a_line_end` tests 11 combinations with LF and CRLF, the preview, and the anchor of the inserted text.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
-### BL-065: Report whitespace-only external changes after rebase
-
-- **ID:** BL-065
-- **Title:** Report whitespace-only external changes after rebase
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `BUG`
-- **Goal:** Tell callers when the returned version differs from the file even if external changes contain only whitespace.
-- **Scope:**
-  - `src/batch.rs` in `unseen`, `src/ops.rs` in `delta`, `tests/unseen.rs`.
-- **Reproduction:**
-  1. Read `file.js` containing `function one(){\n  foo();\n}\nfunction two(){\n  bar();\n}\n`. Append one extra newline externally.
-  2. Replace the body of `one` with `z();` using the old version. The response gives a virtual version without the usual change notice.
-  3. Preview a rename with the returned version. Anchor rejects it because the version differs from the disk.
-- **Acceptance Criteria:**
-  - When only blank lines or line endings differ, the response signals the external change and explains how to refresh. A complete delta identifies or describes the difference.
-  - When the caller refreshes successfully, the returned disk version works for the rename. Ordinary edits without external changes produce no warning.
-- **Approval:** The user approved this item on 2026-12-22.
-- **Result:** `a_change_of_spaces_only_is_reported` tests empty lines, CRLF, a missing last line end, and a byte order mark, and a rename after the refresh.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
-### BL-066: Return textual changes for newly created files
-
-- **ID:** BL-066
-- **Title:** Return textual changes for newly created files
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `BUG`
-- **Goal:** Let users inspect added content from the text diff.
-- **Scope:**
-  - `src/review.rs` in `diff_file`, `src/render.rs`, `tests/tools.rs`.
-- **Reproduction:**
-  1. Create a temporary Git repository with a committed baseline. Add untracked `extra.txt` containing `visible new text\n`.
-  2. Run `anchor diff --text extra.txt`. The result gives a line count and a new-file label without the added line. Repeat for a new source file.
-- **Acceptance Criteria:**
-  - When text mode compares a new file against the base, it shows added rows with current anchors. Explicit and automatic file selection agree for tracked additions and untracked files.
-  - When the new file is empty, the output still identifies its creation. Large additions obey the output budget. Symbol mode retains its summary.
-- **Approval:** The user approved this item on 2026-12-22.
-- **Result:** `a_new_file_shows_its_text` tests untracked, added, empty, and large files, with and without `paths`.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
-### BL-067: Keep failed transaction snapshots out of committed history
-
-- **ID:** BL-067
-- **Title:** Keep failed transaction snapshots out of committed history
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `BUG`
-- **Goal:** Prevent a rolled-back intermediate file from becoming a valid restore target.
-- **Scope:**
-  - `src/store.rs` in `remember`, `create`, `remove` and `replace`, `src/batch.rs` in `write_all`, `tests/files.rs`.
-- **Reproduction:**
-  1. Read `sample.txt` containing `candidate\n` and save its content version V. Start with no `transient.txt` or `dir`.
-  2. In one call create `transient.txt` with the same bytes, create the file `dir` and then create `dir/sub`. The last write fails. Confirm that rollback removed `transient.txt`.
-  3. In the same MCP session send `{"files":[{"path":"transient.txt","restore":"<V>"}]}` with V from step 1. Anchor recreates the file from the failed transaction.
-- **Acceptance Criteria:**
-  - When rollback succeeds, a version unique to an intermediate state cannot be restored or used as a committed snapshot for that path. Prior valid snapshots remain available.
-  - When preflight rejects the original fixture after BL-063, a test still forces a later write failure after an earlier create or replacement. Successful batches continue to publish restorable snapshots.
-- **Approval:** The user approved this item on 2026-12-22.
-- **Result:** `a_failed_call_leaves_no_version_to_restore` forces the last write to fail after a create and an edit.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
 ## Archive Index
 
 | Version | Date | Items | IDs | File |
 | --- | --- | --- | --- | --- |
+| 0.5.1 | 2026-12-22 | 7 | BL-042, BL-063 to BL-067, BL-072 | [`docs/backlog/v0.5.1.md`](docs/backlog/v0.5.1.md) |
 | 0.5.0 | 2026-12-22 | 14 | BL-029, BL-031 to BL-033, BL-041, BL-043, BL-057 to BL-062, BL-070 to BL-071 | [`docs/backlog/v0.5.md`](docs/backlog/v0.5.md) |
 | 0.4.0 | 2026-12-22 | 7 | BL-035, BL-053 to BL-056, BL-068 to BL-069 | [`docs/backlog/v0.4.md`](docs/backlog/v0.4.md) |
 | 0.3.0 | 2026-12-22 | 4 | BL-030, BL-034, BL-051 to BL-052 | [`docs/backlog/v0.3.md`](docs/backlog/v0.3.md) |

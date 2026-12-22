@@ -73,7 +73,7 @@ Symbol names work in Rust, Go, TypeScript, JavaScript, Python, Ruby, and Clojure
 | Tools | 6 | 8 | 6 |
 | Written in | Rust | Rust | TypeScript |
 
-This is for the MCP servers, from the source of Anchor 0.5.0, Hashline 0.10.0, and TrueLine 2.13.1, on 2026-12-22.
+This is for the MCP servers, from the source of Anchor 0.5.1, Hashline 0.10.0, and TrueLine 2.13.1, on 2026-12-22.
 
 Tokens for the same six tasks, made by a script:
 
