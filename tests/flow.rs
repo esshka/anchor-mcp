@@ -9,7 +9,10 @@ const MOVED: [&str; 3] = ["prepare", "submit", "finish"];
 fn fill(text: &str, a: &[&str], b: &[&str]) -> String {
     let mut out = String::new();
     for line in text.lines() {
-        let calls = match line.trim() {
+        // `A;` is for a language that needs the `;`.
+        let mark = line.trim();
+        let end = &mark[mark.trim_end_matches(';').len()..];
+        let calls = match mark.trim_end_matches(';') {
             "A" => a,
             "B" => b,
             _ => {
@@ -17,9 +20,9 @@ fn fill(text: &str, a: &[&str], b: &[&str]) -> String {
                 continue;
             }
         };
-        let indent = &line[..line.len() - 1];
+        let indent = &line[..line.len() - mark.len()];
         for c in calls {
-            out += &format!("{indent}{c}()\n");
+            out += &format!("{indent}{c}(){end}\n");
         }
     }
     out
@@ -28,7 +31,8 @@ fn fill(text: &str, a: &[&str], b: &[&str]) -> String {
 /// Edits the line `submit()` of `old` after a different agent wrote `new`.
 fn edit(file: &str, old: &str, new: &str) -> (Result<String, String>, String) {
     let b = Bed::new(&[(file, old)]);
-    let row = old.lines().position(|l| l.trim() == "submit()").unwrap() + 1;
+    let is_call = |l: &str| l.trim().trim_end_matches(';') == "submit()";
+    let row = old.lines().position(is_call).unwrap() + 1;
     let (v, at) = (b.version(file), b.at(file, row));
     b.write(file, new);
     let line = old
@@ -41,7 +45,7 @@ fn edit(file: &str, old: &str, new: &str) -> (Result<String, String>, String) {
     (b.edit(p), b.text(file))
 }
 
-const CASES: [(&str, &str); 20] = [
+const CASES: [(&str, &str); 32] = [
     (
         "a.rs",
         "fn go(t: bool) {\n    if t {\n        A\n    } else {\n        B\n    }\n}\n",
@@ -122,6 +126,54 @@ const CASES: [(&str, &str); 20] = [
         "d.clj",
         "(defn a [t]\n  (try\n    (do\n      A\n      nil)\n    (catch E e\n      B\n      nil)))\n",
     ),
+    (
+        "a.dart",
+        "void a(t) {\n  if (t) {\n    A;\n  } else {\n    B;\n  }\n}\n",
+    ),
+    (
+        "b.dart",
+        "void a(t) {\n  switch (t) {\n    case 1:\n      A;\n    default:\n      B;\n  }\n}\n",
+    ),
+    (
+        "c.dart",
+        "void a(t) {\n  try {\n    A;\n  } on E {\n    B;\n  }\n}\n",
+    ),
+    (
+        "d.dart",
+        "void a(t) {\n  try {\n    x();\n  } on E {\n    A;\n  } on F catch (e) {\n    B;\n  }\n}\n",
+    ),
+    (
+        "a.swift",
+        "func a(t: Bool) {\n    if t {\n        A\n    } else {\n        B\n    }\n}\n",
+    ),
+    (
+        "b.swift",
+        "func a(t: Bool) {\n    if t {\n        A\n    } else if u {\n        B\n    }\n}\n",
+    ),
+    (
+        "c.swift",
+        "func a(t: Int) {\n    switch t {\n    case 1:\n        A\n    default:\n        B\n    }\n}\n",
+    ),
+    (
+        "d.swift",
+        "func a(t: Int) {\n    do {\n        A\n    } catch {\n        B\n    }\n}\n",
+    ),
+    (
+        "e.swift",
+        "func a(t: Bool) {\n    guard t else {\n        A\n        return\n    }\n    B\n}\n",
+    ),
+    (
+        "a.kt",
+        "fun a(t: Boolean) {\n    if (t) {\n        A\n    } else {\n        B\n    }\n}\n",
+    ),
+    (
+        "b.kt",
+        "fun a(t: Int) {\n    when (t) {\n        1 -> {\n            A\n        }\n        else -> {\n            B\n        }\n    }\n}\n",
+    ),
+    (
+        "c.kt",
+        "fun a(t: Int) {\n    try {\n        A\n    } catch (e: E) {\n        B\n    }\n}\n",
+    ),
 ];
 
 #[test]
@@ -170,6 +222,9 @@ fn a_changed_condition_makes_the_line_stale() {
         ("a.ts", CASES[6].1, "(t) {\n    A", "(!t) {\n    A"),
         ("a.py", CASES[10].1, "if t:", "if not t:"),
         ("a.rb", CASES[13].1, "if t", "unless t"),
+        ("a.dart", CASES[20].1, "if (t)", "if (!t)"),
+        ("a.swift", CASES[24].1, "if t ", "if !t "),
+        ("a.kt", CASES[29].1, "if (t)", "if (!t)"),
         (
             "m.rb",
             "def a(t)\n  [\n    A\n  ].x if t\nend\n",

@@ -50,7 +50,11 @@ fn add(doc: &Doc, node: Node, depth: usize, out: &mut Vec<Token>) {
     let literal = ["string", "template", "heredoc", "regex", "char"];
     if node.child_count() == 0 || node.is_named() && literal.iter().any(|l| name.contains(l)) {
         // In these languages a line end is equal to a `;`.
-        let is_end = text == ";" && matches!(doc.lang, Some(Lang::Go | Lang::Ruby));
+        let is_end = text == ";"
+            && matches!(
+                doc.lang,
+                Some(Lang::Go | Lang::Ruby | Lang::Swift | Lang::Kotlin)
+            );
         if !text.trim().is_empty() && !is_end {
             push(bytes, Kind::Leaf, text.to_string());
         }

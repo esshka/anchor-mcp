@@ -51,7 +51,7 @@ Before the write, Anchor does these checks:
 
 Anchor can also show the outline of a file, only the lines that changed since the last read, and the symbols that changed since a Git revision.
 
-Symbol names work in Rust, Go, TypeScript, JavaScript, Python, Ruby, and Clojure. Line and range anchors work in all UTF-8 files.
+Symbol names work in Rust, Go, TypeScript, JavaScript, Python, Ruby, Clojure, Dart, Swift, and Kotlin. Line and range anchors work in all UTF-8 files.
 
 ## Comparison
 
@@ -64,7 +64,7 @@ Symbol names work in Rust, Go, TypeScript, JavaScript, Python, Ruby, and Clojure
 | New syntax errors | Rejected before the write | Not checked | Not checked |
 | How it writes | Atomic, always with a lock | Directly, lock optional | Atomic, no lock |
 | Undo an edit | Yes, one edit at a time, while the server runs | No | No |
-| File outline | 7 languages | No | 19 languages |
+| File outline | 10 languages | No | 19 languages |
 | Diff by symbol | Yes | No | Yes |
 | Read only what changed | Yes | No | No |
 | Token limit for output | Yes | No | No |

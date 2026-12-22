@@ -26,11 +26,15 @@ tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 tree-sitter = "0.27"
 tree-sitter-clojure-orchard = "0.2.9"
+tree-sitter-dart = "0.3"
 tree-sitter-go = "0.25"
 tree-sitter-javascript = "0.25"
+# The release 0.3.8 needs `tree-sitter` before 0.23.
+tree-sitter-kotlin = { git = "https://github.com/fwcd/tree-sitter-kotlin", rev = "d6af96d2" }
 tree-sitter-python = "0.25"
 tree-sitter-ruby = "0.23"
 tree-sitter-rust = "0.24"
+tree-sitter-swift = "0.7"
 tree-sitter-typescript = "0.23"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 

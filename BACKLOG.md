@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-073`
+**Next ID:** `BL-074`
 
 ## Active Items
 
@@ -85,6 +85,27 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Result:** After `BL-049`, the output tokens (-10%) and the time (-5%) obey the criterion. The new input tokens (+9%) and the cached input tokens (+17%) do not. `bench/RESULTS.md` section 7.
 
 ## Completed (Unreleased)
+
+### BL-073: Add Dart, Swift, and Kotlin symbols
+
+- **ID:** BL-073
+- **Title:** Add Dart, Swift, and Kotlin symbols
+- **Status:** `DONE`
+- **Priority:** `P2`
+- **Type:** `FEAT`
+- **Goal:** Use symbols and the syntax check in mobile applications.
+- **Scope:**
+  - `src/mobile.rs`, `src/lang.rs`, `src/flow.rs`, `src/tokens.rs`, `Cargo.toml`, the tests, and the documents. The tools and their parameters do not change.
+- **Acceptance Criteria:**
+  - When a file is Dart, Swift, or Kotlin, the outline shows the declarations and their members.
+  - When an edit uses `replace_body` on a function or on a Swift computed property, the signature does not change.
+  - When an edit adds a syntax error, the server rejects it.
+  - When a line is now in a different branch of `if`, `switch`, `when`, or `try`, the edit is rejected.
+  - When a declaration has more than one name, an edit of the first name does not change the others.
+- **Approval:** The maintainer invited this change on 2026-12-22.
+- **Result:** `tests/mobile.rs` and the new cases in `tests/flow.rs` have a test for each criterion. A manual check read private applications: a false syntax error in 0 of 3580 Dart files, 5 of 762 Swift files, and 1 of 822 Kotlin files. It also made 2621 `replace_body` edits with the same body in 636 files: no code changed, and 2 edits in one Swift file were rejected because of a false syntax error. `src/flow.rs` now reads the nodes between two blocks, because the grammars of Swift and Dart have no name for the `else` and the `on E` parts. `tree-sitter-kotlin` comes from a fixed Git commit, because its release 0.3.8 needs `tree-sitter` before 0.23. `tree-sitter-kotlin-ng` 1.1.0 had a false syntax error in 39 of the 822 files. Limits: enum cases, SwiftUI `#Preview` blocks, and Kotlin constructor parameters are not symbols. `replace_body` does not work for Kotlin `init` blocks, accessors, and secondary constructors. A Swift property with the name `open` can give a false syntax error.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
 
 ## Archive Index
 

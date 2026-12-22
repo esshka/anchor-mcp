@@ -13,8 +13,9 @@ Version: 0.5.1. `docs/DESIGN.md` gives the behavior. This file gives the code st
 | `syntax.rs` | The syntax errors, and the check that an edit adds none | No |
 | `tokens.rs` | The code without its format, for `anchor_diff` | No |
 | `symbol.rs` | The names of a symbol, and the parts of a declaration with more names | No |
-| `lang.rs` | `tree-sitter`: symbols for 7 languages | No |
+| `lang.rs` | `tree-sitter`: symbols for 10 languages | No |
 | `clojure.rs` | The definitions and the name characters of Clojure | No |
+| `mobile.rs` | The declarations of Dart, Swift, and Kotlin | No |
 | `locate.rs` | The relocation of lines from an old version | No |
 | `edit.rs` | Anchor resolution, the edit plan, and the new text | No |
 | `diff.rs` | The semantic diff of two `Doc` values | No |

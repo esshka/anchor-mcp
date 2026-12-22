@@ -9,6 +9,7 @@ pub mod flow;
 pub mod lang;
 pub mod locate;
 pub mod mcp;
+mod mobile;
 pub mod ops;
 pub mod render;
 pub mod review;
