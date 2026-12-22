@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-074`
+**Next ID:** `BL-075`
 
 ## Active Items
 
@@ -85,6 +85,25 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Result:** After `BL-049`, the output tokens (-10%) and the time (-5%) obey the criterion. The new input tokens (+9%) and the cached input tokens (+17%) do not. `bench/RESULTS.md` section 7.
 
 ## Completed (Unreleased)
+
+### BL-074: Keep a line in its `#if` branch in Swift
+
+- **ID:** BL-074
+- **Title:** Keep a line in its `#if` branch in Swift
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Do not move an edit from `#if DEBUG` to `#else` after a different agent changed the file.
+- **Scope:**
+  - `src/flow.rs`, `tests/flow.rs`, and `docs/DESIGN.md`.
+- **Acceptance Criteria:**
+  - When a line is now in a different branch of `#if`, `#elseif`, or `#else`, or out of the block, the edit is rejected.
+  - When the condition of the `#if` changed, the edit is rejected.
+  - When the line moved in the same branch, the edit still finds it.
+- **Approval:** The maintainer approved this item on 2026-12-22.
+- **Result:** Four new cases and one new condition in `tests/flow.rs` test the criteria. The Swift grammar puts a directive next to its code, not around it, so `src/flow.rs` now reads the directives before the line.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
 
 ### BL-073: Add Dart, Swift, and Kotlin symbols
 
