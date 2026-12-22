@@ -60,10 +60,10 @@ fn clojure_step(node: Node, child: Node, text: &str) -> Option<Step> {
 }
 
 fn is_control(kind: &str) -> bool {
-    const WORDS: [&str; 23] = [
-        "if", "unless", "elif", "elsif", "else", "match", "arm", "switch", "case", "when", "for",
-        "while", "until", "loop", "do", "try", "catch", "except", "rescue", "finally", "ensure",
-        "select", "with",
+    const WORDS: [&str; 24] = [
+        "if", "guard", "unless", "elif", "elsif", "else", "match", "arm", "switch", "case", "when",
+        "for", "while", "until", "loop", "do", "try", "catch", "except", "rescue", "finally",
+        "ensure", "select", "with",
     ];
     let mut words = kind.split('_');
     kind == "in_clause" || kind == "default_case" || words.any(|w| WORDS.contains(&w))
@@ -90,9 +90,32 @@ fn head(node: Node, child: Node, text: &str) -> String {
         }
         more = cursor.goto_next_sibling();
     }
+    for n in before(cursor.node(), child) {
+        add(n);
+    }
     let after = node.child_by_field_name("condition");
     if let Some(c) = after.filter(|c| c.start_byte() > cursor.node().start_byte()) {
         add(c);
+    }
+    out
+}
+
+/// The nodes between the previous code and `child`, such as the `else` of Swift or the `on E`
+/// of Dart. The grammars of these languages have no name for the parts.
+fn before<'t>(first: Node<'t>, child: Node<'t>) -> Vec<Node<'t>> {
+    let mut out = Vec::new();
+    if !matches!(child.kind(), "statements" | "block") {
+        return out;
+    }
+    let mut next = child.prev_sibling();
+    while let Some(n) = next.filter(|n| n.start_byte() >= first.start_byte()) {
+        if matches!(n.kind(), "}" | "block") {
+            break;
+        }
+        if !n.kind().contains("comment") {
+            out.insert(0, n);
+        }
+        next = n.prev_sibling();
     }
     out
 }

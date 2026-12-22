@@ -6,6 +6,7 @@ use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 use crate::clojure;
 use crate::doc::Doc;
 use crate::edit::Change;
+use crate::mobile;
 pub use crate::symbol::{Shared, Symbol};
 use crate::syntax::{SyntaxError, errors};
 
@@ -19,6 +20,9 @@ pub enum Lang {
     Python,
     Ruby,
     Clojure,
+    Dart,
+    Swift,
+    Kotlin,
 }
 
 pub struct Parsed {
@@ -38,6 +42,9 @@ impl Lang {
             "py" | "pyi" => Lang::Python,
             "rb" | "rake" | "gemspec" | "ru" | "rbi" => Lang::Ruby,
             "clj" | "cljs" | "cljc" | "bb" => Lang::Clojure,
+            "dart" => Lang::Dart,
+            "swift" => Lang::Swift,
+            "kt" | "kts" => Lang::Kotlin,
             _ => return None,
         })
     }
@@ -52,13 +59,16 @@ impl Lang {
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
             Lang::Clojure => tree_sitter_clojure_orchard::LANGUAGE.into(),
+            Lang::Dart => tree_sitter_dart::LANGUAGE.into(),
+            Lang::Swift => tree_sitter_swift::LANGUAGE.into(),
+            Lang::Kotlin => tree_sitter_kotlin::LANGUAGE.into(),
         }
     }
 
     pub fn indent_unit(self) -> &'static str {
         match self {
             Lang::Go => "\t",
-            Lang::Rust | Lang::Python => "    ",
+            Lang::Rust | Lang::Python | Lang::Swift | Lang::Kotlin => "    ",
             _ => "  ",
         }
     }
@@ -152,15 +162,19 @@ pub fn parse(lang: Lang, doc: &Doc, old: Option<&Tree>) -> Parsed {
 pub(crate) struct Decl<'t> {
     pub(crate) name: String,
     /// Names for the scope of the members. Empty: use `name`.
-    scope_names: Vec<String>,
-    receiver: Option<String>,
-    body: Option<Node<'t>>,
+    pub(crate) scope_names: Vec<String>,
+    pub(crate) receiver: Option<String>,
+    pub(crate) body: Option<Node<'t>>,
+    /// The last node of the declaration, if it has more than one.
+    pub(crate) last: Option<Node<'t>>,
     /// The bytes of the body, if they are not the bytes of the `body` node.
     pub(crate) span: Option<Range<usize>>,
     /// A docstring in the head. The signature does not show it.
     pub(crate) doc: Option<Range<usize>>,
-    has_members: bool,
-    shared: Option<Shared>,
+    pub(crate) has_members: bool,
+    /// The name of the outer class is also a name for the scope of the members.
+    pub(crate) is_companion: bool,
+    pub(crate) shared: Option<Shared>,
 }
 
 impl<'t> Decl<'t> {
@@ -170,9 +184,11 @@ impl<'t> Decl<'t> {
             scope_names: Vec::new(),
             receiver: None,
             body,
+            last: None,
             span: None,
             doc: None,
             has_members: false,
+            is_companion: false,
             shared: None,
         }
     }
@@ -224,20 +240,21 @@ impl<'d> Walk<'d> {
             scope.extend(parts.map(|p| vec![p.to_string()]));
         }
         let body = decl.span.or(decl.body.map(|b| b.byte_range()));
-        let (end, end_row) = match heredoc_end(node) {
+        let last = decl.last.unwrap_or(node);
+        let (end, end_row) = match heredoc_end(last) {
             Some(h) => (h.end_byte(), last_row(h)),
-            None => (node.end_byte(), last_row(node)),
+            None => (last.end_byte(), last_row(last)),
         };
         // A heredoc starts below its line, so the other code on that line is in the range too.
-        let rest = self.doc.text[node.end_byte()..end].lines().next();
+        let rest = self.doc.text[last.end_byte()..end].lines().next();
         let rest = rest.unwrap_or("");
-        let row_end = node.end_byte() + rest.len();
+        let row_end = last.end_byte() + rest.len();
         let rest = rest.trim_start();
         let alone = rest.is_empty() || rest.starts_with('#');
         let shared = decl.shared.or_else(|| {
             (!alone).then(|| Shared {
                 own: vec![node.byte_range(), row_end..end],
-                others: std::iter::once(node.end_byte()..row_end).collect(),
+                others: std::iter::once(last.end_byte()..row_end).collect(),
             })
         });
         self.symbols.push(Symbol {
@@ -251,6 +268,15 @@ impl<'d> Walk<'d> {
             shared,
         });
         if let (true, Some(body)) = (decl.has_members, decl.body) {
+            if decl.is_companion
+                && let Some(outer) = scope.pop()
+            {
+                // Kotlin code writes `A.make()` for a member of the companion of `A`.
+                let full = |sign| format!("{}{sign}{}", outer[0], decl.name);
+                let own = vec![full("::"), full("."), decl.name.clone()];
+                scope.push([own, outer].concat());
+                return self.members(body, &scope);
+            }
             scope.push(if decl.scope_names.is_empty() {
                 vec![decl.name]
             } else {
@@ -285,7 +311,12 @@ impl<'d> Walk<'d> {
             let text = self.text(p);
             let attached = matches!(
                 p.kind(),
-                "comment" | "line_comment" | "block_comment" | "attribute_item"
+                "comment"
+                    | "line_comment"
+                    | "block_comment"
+                    | "multiline_comment"
+                    | "documentation_comment"
+                    | "attribute_item"
             ) && !text.starts_with("//!")
                 && !text.starts_with("/*!")
                 && (!matches!(self.lang, Lang::Ruby | Lang::Clojure) || !file_comment(text));
@@ -308,6 +339,9 @@ impl<'d> Walk<'d> {
             Lang::Python => self.python(n),
             Lang::Ruby => self.ruby(n),
             Lang::Clojure => clojure::classify(&self.doc.text, n),
+            Lang::Dart => mobile::dart(&self.doc.text, n),
+            Lang::Swift => mobile::swift(&self.doc.text, n),
+            Lang::Kotlin => mobile::kotlin(&self.doc.text, n),
             _ => self.script(n),
         }
     }

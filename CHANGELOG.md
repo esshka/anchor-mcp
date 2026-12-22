@@ -7,6 +7,10 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+### Added
+
+- Use symbols, `replace_body`, and the syntax check in Dart, Swift, and Kotlin files (`.dart`, `.swift`, `.kt`, `.kts`). `V.f` finds a method in an `extension V` of Swift and in the companion of a Kotlin class. [BL-073]
+
 ## [0.5.1] - 2026-12-22
 
 ### Changed

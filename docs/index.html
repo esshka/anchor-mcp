@@ -192,7 +192,7 @@ footer span { margin-right: auto; }
       <p class="lead">Most edit tools make the agent copy out the old text so it can be found and replaced. With Anchor, the agent sends a short reference and only the new code.</p>
     </div>
     <dl class="levels">
-      <div><dt>A symbol<code>UserService::authenticate</code></dt><dd>Replace, delete, or insert next to a function by its name. Send only a new body, or change only some words in it. Works in Rust, Go, TypeScript, JavaScript, Python, Ruby, and Clojure.</dd></div>
+      <div><dt>A symbol<code>UserService::authenticate</code></dt><dd>Replace, delete, or insert next to a function by its name. Send only a new body, or change only some words in it. Works in Rust, Go, TypeScript, JavaScript, Python, Ruby, Clojure, Dart, Swift, and Kotlin.</dd></div>
       <div><dt>A range<code>42:ab-64:fx</code></dt><dd>All the lines are checked, not only the first and the last.</dd></div>
       <div><dt>A line<code>43:kd</code></dt><dd>A line number and two letters made from its text. Search results have them, so an agent can go from a match to an edit without a read.</dd></div>
     </dl>
@@ -253,7 +253,7 @@ footer span { margin-right: auto; }
           <tr><th scope="row">New syntax errors</th><td class="us">Rejected before the write</td><td class="no">Not checked</td><td class="no">Not checked</td></tr>
           <tr><th scope="row">How it writes</th><td class="us">Atomic, always with a lock</td><td>Directly, lock optional</td><td>Atomic, no lock</td></tr>
           <tr><th scope="row">Undo an edit</th><td class="us">Yes, one edit at a time, while the server runs</td><td class="no">No</td><td class="no">No</td></tr>
-          <tr><th scope="row">File outline</th><td class="us">7 languages</td><td class="no">No</td><td>19 languages</td></tr>
+          <tr><th scope="row">File outline</th><td class="us">10 languages</td><td class="no">No</td><td>19 languages</td></tr>
           <tr><th scope="row">Diff by symbol</th><td class="us">Yes</td><td class="no">No</td><td>Yes</td></tr>
           <tr><th scope="row">Read only what changed</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
           <tr><th scope="row">Token limit for output</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
