@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Verified anchors for coding agents: read less, edit safely"
+license = "MIT"
+repository = "https://github.com/esshka/anchor-mcp"
+homepage = "https://esshka.github.io/anchor-mcp/"
 publish = false
 
 [[bin]]

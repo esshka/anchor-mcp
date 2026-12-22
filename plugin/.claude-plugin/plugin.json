@@ -1,6 +1,9 @@
 {
   "name": "anchor",
   "version": "0.1.0",
+  "license": "MIT",
+  "homepage": "https://esshka.github.io/anchor-mcp/",
+  "repository": "https://github.com/esshka/anchor-mcp",
   "description": "Read less and edit safely: symbol edits, verified anchors, and semantic diffs. Needs the `anchor` binary on PATH.",
   "author": {
     "name": "anchor-mcp"

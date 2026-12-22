@@ -1,5 +1,7 @@
 # anchor-mcp
 
+[Website](https://esshka.github.io/anchor-mcp/)
+
 Anchor is an MCP server and a CLI that let coding agents, such as Claude Code and Codex, read less code and edit it safely.
 
 ## What Anchor does
@@ -136,3 +138,7 @@ anchor diff
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the code
 - [`docs/RESEARCH.md`](docs/RESEARCH.md): the study of Hashline and TrueLine
 - [`BACKLOG.md`](BACKLOG.md), [`CHANGELOG.md`](CHANGELOG.md)
+
+## License
+
+[MIT](LICENSE)
