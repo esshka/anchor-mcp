@@ -71,7 +71,7 @@ In live runs, Anchor cost less for a change in three files and more for two smal
 
 ## Install
 
-You need Rust 1.89 or later.
+You need Rust 1.90 or later.
 
 ```sh
 cargo install --git https://github.com/esshka/anchor-mcp

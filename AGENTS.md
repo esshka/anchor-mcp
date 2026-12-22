@@ -25,6 +25,7 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 | `BACKLOG.md` | The planned and the completed items. |
 | `CHANGELOG.md` | The changes that a user sees. |
 | `scripts/check_project.py` | The check of the backlog and the changelog. |
+| `.github/workflows/check.yml` | CI: `make check` on Linux and macOS, and a build with the oldest Rust version. |
 | `Makefile` | The one check command `make check`. |
 | `LICENSE` | The MIT license. |
 | `README.md` | The quick start for persons. |

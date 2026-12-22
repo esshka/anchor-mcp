@@ -22,3 +22,4 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - Add a plugin for Claude Code and Codex with the server, a workflow skill, and a session reminder. [BL-020]
 - Obey the `Read` and `Edit` deny rules of Claude Code in all tools and in the CLI. If a settings file is damaged, all calls fail. [BL-015]
 - Publish the project with the MIT license. Install it from `github.com/esshka/anchor-mcp`. [BL-018]
+- Require Rust 1.90 or later, because `tree-sitter` needs it. The documents said 1.89. [BL-022]

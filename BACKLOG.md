@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-022`
+**Next ID:** `BL-023`
 
 ## Active Items
 
@@ -14,6 +14,7 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 | BL-014 | Add more languages | `IDEA` | `P2` | `FEAT` |
 | BL-016 | Measure with live agents | `IDEA` | `P2` | `TEST` |
 | BL-017 | Keep snapshots on the disk | `IDEA` | `P3` | `FEAT` |
+| BL-022 | Run the checks on GitHub | `IN_PROGRESS` | `P1` | `CHORE` |
 
 ## Item Details
 
@@ -81,6 +82,20 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - `src/store.rs`.
 - **Acceptance Criteria:**
   - When the server restarts, an old version is still known.
+
+### BL-022: Run the checks on GitHub
+
+- **ID:** BL-022
+- **Title:** Run the checks on GitHub
+- **Status:** `IN_PROGRESS`
+- **Priority:** `P1`
+- **Type:** `CHORE`
+- **Goal:** Find errors on Linux and macOS after each push.
+- **Scope:**
+  - `.github/workflows/`. Corrections of the code, if a system needs them.
+- **Acceptance Criteria:**
+  - When a person pushes to `main` or opens a pull request, `make check` runs on Linux and macOS, and the oldest supported Rust version builds the project.
+- **Approval:** The user approved this item on 2026-12-22.
 
 ## Completed (Unreleased)
 
