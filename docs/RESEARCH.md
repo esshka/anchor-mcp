@@ -29,6 +29,9 @@ The code was read, not copied.
 4. The plan makes one "previous read" for each file the base of a delta. Subagents share one server.
    Then agent A gets the delta of agent B. In `anchor-mcp` the caller names the base version.
 
+5. A Hashline range `SWAP a:hash..b` checks the hash of the first line only.
+   If a line inside the range changed, the edit is still accepted. `anchor-mcp` checks the full range.
+
 ## 3. What was taken
 
 - From Hashline: `line:tag|text`, file version in the header, block operations, dry run.

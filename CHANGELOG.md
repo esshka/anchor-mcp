@@ -6,3 +6,15 @@ The version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
 ## [Unreleased]
+
+### Added
+
+- Add `anchor_read` with line, range, and symbol targets, and the roots of the server. [BL-002]
+- Add `anchor_outline` and symbol anchors for Rust, Go, TypeScript, JavaScript, and Python. [BL-003]
+- Add `anchor_edit`: atomic batches, five operations, a syntax check, and a dry run. [BL-004]
+- Relocate anchors when a different program moves the code. Reject them when the code changed. [BL-005]
+- Add `anchor_search` and `anchor_verify`. [BL-006]
+- Add token budgets, `since` for deltas, and `restore` to undo an edit. [BL-007]
+- Add `anchor_diff` for changed symbols against a Git revision. [BL-008]
+- Add the MCP server `anchor mcp` and the CLI commands. [BL-009]
+- Add the setup and the agent instructions for Codex. [BL-010]
