@@ -1,10 +1,11 @@
-<!-- Codex: copy to AGENTS.md or ~/.codex/AGENTS.md. Claude Code: copy to CLAUDE.md or ~/.claude/CLAUDE.md. -->
+<!-- Codex: copy to AGENTS.md or ~/.codex/AGENTS.md. Claude Code: copy to CLAUDE.md or ~/.claude/CLAUDE.md. Not necessary with the plugin. -->
 ## File access
 
-- Use `anchor_outline` and `anchor_search` to find code. Use `anchor_read` with `path::Symbol` to read it. Do not read full files.
-- Use `anchor_edit` for changes to existing files. Send the `@version` from the latest output.
-- If you know the symbol name, use `replace_body`, `replace`, or `delete` with that name. Read it first with `compact: true`.
-- After an edit, use the new version from its output. Do not read the file again.
-- Do not mix `anchor_edit` with the built-in edit tool in one file. The built-in tool can then ask for a new read.
-- Use the built-in tools to create files.
-- If an edit is rejected, read the current lines in the error, then send a corrected edit.
+- Find code with `anchor_search` or `anchor_outline`. The matches have anchors: if they show sufficient code, edit now and do not read.
+- Read only what you must understand: `anchor_read` with all targets in one call, for example `["a.rs::Type::method", "b.rs:10-40"]`.
+- Change existing files with one `anchor_edit` for the full task: all files in `files`, each with its `@version` from the latest output.
+- Send as little text as possible. For some words, use `substitute` with `find` and `text`. For some lines, use `replace` with line anchors. Use `replace_body` or `replace` with a symbol only if most of it changes.
+- To rename: one `anchor_search`, then one `anchor_edit` with a `substitute` at `*` for each file.
+- An edit that succeeds is complete. Do not read the file again. The output has the new version.
+- If an edit is rejected, nothing is written. The error shows the reason and, for lines, the current code.
+- Use shell commands for all other work, and to create files.

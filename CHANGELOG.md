@@ -7,6 +7,15 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+### Added
+
+- Edit many files with one `anchor_edit` call. All edits in all files apply, or none. [BL-049]
+- Add the operation `substitute`, which changes only some words in a symbol, in lines, or in a file. [BL-049]
+
+### Changed
+
+- **Breaking:** `anchor_edit` and `anchor edit` take `files: [{path, version, edits, restore}]`. Before, `path`, `version`, `edits`, and `restore` were at the top level. Update the plugin and the binary together. [BL-049]
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

@@ -47,8 +47,19 @@ impl Bed {
     }
 
     pub fn edit(&self, params: Value) -> Answer {
-        ops::edit(&self.ws, &from::<EditParams>(params))
+        ops::edit(&self.ws, &one_file(params))
     }
+}
+
+/// `{path, version, edits, restore, dry_run, ...}` as a call for one file.
+pub fn one_file(mut p: Value) -> EditParams {
+    if let Some(all) = p.as_object_mut().filter(|p| !p.contains_key("files")) {
+        let keys = ["path", "version", "edits", "restore"];
+        let file: serde_json::Map<_, _> =
+            keys.iter().filter_map(|k| all.remove_entry(*k)).collect();
+        all.insert("files".into(), json!([file]));
+    }
+    from(p)
 }
 
 pub fn from<T: serde::de::DeserializeOwned>(v: Value) -> T {

@@ -233,7 +233,7 @@ fn parallel_edits_do_not_lose_work() {
             let ws = if i % 2 == 0 { &b.ws } else { &other };
             let p = json!({"path": "a.txt", "version": v, "edits": [
                 {"op": "insert_after", "at": at, "text": format!("new {i}")}]});
-            s.spawn(move || anchor_mcp::ops::edit(ws, &common::from(p)).unwrap());
+            s.spawn(move || anchor_mcp::ops::edit(ws, &common::one_file(p)).unwrap());
         }
     });
     let want: String = (0..16)

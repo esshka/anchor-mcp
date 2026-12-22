@@ -55,7 +55,8 @@ If there is no snapshot (a server restart, or the CLI), a range with a checksum 
 
 ## 5. Edits
 
-One call edits one file. All edits apply, or none.
+One call edits one or more files: `files: [{path, version, edits}]`. All edits in all files apply, or none.
+An agent pays for each call with a new request to the model, so one call for a full task is important.
 
 | `op` | Line or range | Symbol |
 | --- | --- | --- |
@@ -63,13 +64,17 @@ One call edits one file. All edits apply, or none.
 | `delete` | Deletes the lines | Deletes the full symbol |
 | `insert_before`, `insert_after` | Inserts lines | Inserts lines |
 | `replace_body` | Not valid | Replaces the text between the braces, or the Python block |
+| `substitute` | Changes `find` to `text` in the lines | Changes `find` to `text` in the symbol |
 
 - All anchors refer to the file before the call. Overlapping edits are rejected.
 - `text` has no line prefixes. One newline at the end is optional. An empty `text` is an error: use `delete`.
 - `replace_body` corrects the indentation if the first line does not have the indentation of the body. If it does, the text is used as it is.
+- `substitute` changes each place where `find` occurs as a whole word: `line` does not match `newline`. `at: "*"` is the full file, and it needs the current version. If there is no match, the edit is rejected.
 - `insert_after` at `0` inserts at the start of the file. It is the only anchor for an empty file.
 
-Sequence: lock, load, find anchors, apply in memory, check syntax, compare the file on the disk again, write a temporary file, rename.
+Sequence: lock all files in path order, then for each file: load, find anchors, apply in memory, check syntax. If all files are correct, write them one after the other: compare with the disk again, write a temporary file, rename.
+
+**More than one file.** A file system cannot rename many files in one step. If a write fails, the server writes the old content of the earlier files back. If a program reads the files between two renames, it can see a mix. If the server stops there, some files are new and some are old.
 
 **Syntax check.** If the file had no syntax errors, a new one rejects the edit. If the file had errors, the edit is rejected only if the number of errors increases. `allow_syntax_errors` disables the check, because a grammar can be older than the language.
 

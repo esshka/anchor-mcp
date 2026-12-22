@@ -21,7 +21,7 @@ Version: 0.1.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 
 ## 2. Data flow of an edit
 
-`ops::edit` → `store.lock` → `store.load` → `edit::plan` (`resolve`, `relocate`) → `edit::apply` → `Doc::new` → syntax check → `store.replace`.
+`ops::edit` → `store.lock` for all files → `prepare` for each file (`store.load` → `edit::plan` → `edit::apply` → `Doc::after` → syntax check) → `write_all` (`store.replace` for each file, with the old content back after an error).
 
 ## 3. Cache
 

@@ -13,8 +13,8 @@ If the tools are deferred, load them in one call: `ToolSearch("+anchor edit read
 
 | You know | Do |
 | --- | --- |
-| The symbol name | `anchor_read` `file::Symbol` with `compact: true`, then `anchor_edit` by name |
-| Some text in the line | `anchor_search`, then `anchor_edit` with the line anchor. No read is necessary |
+| The symbol name | `anchor_read` `file::Symbol`, then `anchor_edit`. With `compact: true` there are no line anchors, so use it only to understand code or to replace all of a symbol |
+| Some text in the line | `anchor_search`, then `anchor_edit` with `substitute` or a line anchor. No read is necessary |
 | The file only | `anchor_outline`, then read the symbols that matter |
 | The directory only | `anchor_outline` with `map: true`, or `anchor_search` |
 
@@ -38,26 +38,35 @@ Use `9c01d2e4` for the next edit of that file. A new read gives you nothing that
 ## Edit
 
 ```json
-{"path": "src/auth.rs", "version": "5b1f09aa", "edits": [
-  {"op": "replace_body", "at": "UserService::authenticate", "text": "user.is_active && user.verified"},
-  {"op": "replace", "at": "12:qe", "text": "const LIMIT: u32 = 10;"},
-  {"op": "insert_after", "at": "UserService::logout", "text": "\n    fn reset(&mut self) {\n        self.count = 0;\n    }"}
+{"files": [
+  {"path": "src/auth.rs", "version": "5b1f09aa", "edits": [
+    {"op": "substitute", "at": "UserService::login", "find": "is_active", "text": "is_verified"},
+    {"op": "replace", "at": "12:qe", "text": "const LIMIT: u32 = 10;"},
+    {"op": "insert_after", "at": "UserService::logout", "text": "\n    fn reset(&mut self) {\n        self.count = 0;\n    }"}
+  ]},
+  {"path": "src/main.rs", "version": "0c77d1e2", "edits": [
+    {"op": "replace_body", "at": "check", "text": "service.login(user)"}
+  ]}
 ]}
 ```
 
-Put all changes of one file in one call. They all apply, or none. All anchors refer to the file before the call, so line numbers do not shift between them.
+Put all changes of the task in one call, for all files. They all apply, or none. All anchors refer to the files before the call, so line numbers do not shift.
+
+Select the operation that needs the least text. Each line that you send again costs output tokens and can get an accidental change.
 
 | Change | `op` and `at` |
 | --- | --- |
-| New logic, same signature | `replace_body` with a symbol. Send only the code inside the braces |
-| New signature, or a change of the comment or attributes | `replace` with a symbol |
-| Some lines in a long function | `replace` with `42:ab` or `42:ab-48:fx` |
+| Some words | `substitute` with `find` and `text`, at a symbol, lines, or `*` for the full file |
+| Some lines | `replace` with `42:ab` or `42:ab-48:fx` |
+| Most of the logic, same signature | `replace_body` with a symbol. Send only the code inside the braces |
+| All of a symbol | `replace` with a symbol |
 | New code near a symbol | `insert_before` or `insert_after` with a symbol |
 | Remove code | `delete`. An empty `text` is an error |
 | First line, or an empty file | `insert_after` with `at: "0"` |
 
 Details that cause errors:
 
+- **`substitute` changes each occurrence in `at`, also in comments and strings.** It matches whole words only: `line` does not match `newline`. Use a longer `find` or a smaller `at` to change only one.
 - **A symbol includes the comments, attributes, and decorators directly above it.** `replace` replaces them too, so send them again if they must stay. `replace_body` does not touch them.
 - **In Python, the docstring is part of the body.** Include it in `replace_body`.
 - **Only `replace_body` corrects the indentation.** For the other operations, send the exact indentation.
@@ -90,7 +99,10 @@ Nothing was written, so the file is safe. Read the reason:
 
 ## Rename a symbol
 
-There is no rename tool. Use `anchor_search` with `regex: true` and `\bname\b` for the full project. Then make one `anchor_edit` for each file, with one `replace` for each matching line. Search again to make sure that nothing remains.
+1. `anchor_search` with `regex: true` and `\bname\b` for the full project. Look for matches that are a different thing with the same name.
+2. One `anchor_edit` with one entry for each file: `{"op": "substitute", "at": "*", "find": "name", "text": "new_name"}`. If a file has a different thing with this name, use symbols or lines in `at`.
+
+The new name does not need a second search: `substitute` changes all of them, and it fails if there is nothing to change.
 
 ## Before you finish
 

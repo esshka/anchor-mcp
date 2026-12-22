@@ -253,8 +253,8 @@ fn mcp_session_over_stdio() {
     let text = read["content"][0]["text"].as_str().unwrap();
     let version = &text.split_once(" @").unwrap().1[..8];
     let edit = |body: &str| {
-        json!({"name": "anchor_edit", "arguments": {"path": "a.rs", "version": version,
-        "edits": [{"op": "replace_body", "at": "P::y", "text": body}]}})
+        json!({"name": "anchor_edit", "arguments": {"files": [{"path": "a.rs", "version": version,
+        "edits": [{"op": "replace_body", "at": "P::y", "text": body}]}]}})
     };
     let bad = call(4, "tools/call", edit("("));
     assert_eq!(bad["isError"], true);
@@ -293,8 +293,7 @@ fn cli_reads_and_edits() {
         "{text}"
     );
     let version = &text.split_once(" @").unwrap().1[..8];
-    let edit =
-        json!({"path": "a.rs", "version": version, "edits": [{"op": "delete", "at": "P::y"}]});
+    let edit = json!({"files": [{"path": "a.rs", "version": version, "edits": [{"op": "delete", "at": "P::y"}]}]});
     assert!(run(&["edit"], &edit.to_string()).0);
     assert!(!b.text("a.rs").contains("fn y"));
     assert!(!run(&["edit"], &edit.to_string()).0);

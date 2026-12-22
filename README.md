@@ -23,10 +23,12 @@ src/auth.rs @5b1f09aa
 To change the function, the agent sends the name or the anchor, the file version, and only the new code:
 
 ```json
-{"path": "src/auth.rs", "version": "5b1f09aa", "edits": [
+{"files": [{"path": "src/auth.rs", "version": "5b1f09aa", "edits": [
   {"op": "replace_body", "at": "authenticate", "text": "user.is_active && user.verified"}
-]}
+]}]}
 ```
+
+One call can change many files. To change only some words, for example in a rename, the agent sends the old and the new words, and not the code around them.
 
 Before the write, Anchor does these checks:
 
@@ -65,18 +67,18 @@ Tokens for the same six tasks, made by a script:
 | | Anchor | Hashline | TrueLine | Full reads, text replace | Grep, partial reads, text replace |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Tokens in | 2,070 | 15,449 | 7,743 | 22,313 | 6,137 |
-| Tokens out | 357 | 547 | 610 | 1,702 | 1,885 |
+| Tokens out | 373 | 547 | 610 | 1,702 | 1,885 |
 
-The script is an ideal agent. Real sessions give smaller differences. These are 90 graded sessions with 5 tasks, in clients without other plugins or skills, compared with the built-in tools:
+The script is an ideal agent. Real sessions give smaller differences. These are graded sessions with 5 coding tasks, in clients without other plugins or skills, compared with the built-in tools:
 
 | | Cost | Output tokens | Time |
 | --- | ---: | ---: | ---: |
-| Claude Code with Anchor | 20% less | 40% less | 29% less |
+| Claude Code with Anchor | 15% less | 49% less | 38% less |
 | Claude Code with TrueLine | 4% less | 21% less | 10% less |
 | Claude Code with Hashline | 11% more | 37% less | 26% less |
-| Codex with Anchor | not measured, but all token counts are higher | 29% more | 24% more |
+| Codex with Anchor | not known | 10% less | 5% less |
 
-All results were correct in each setup. In Claude Code, Anchor saves in tasks with many edits, and small edits cost about the same. **In Codex, Anchor does not save tokens now.** Use it there for the safety of the edits only.
+All results were correct in each setup. TrueLine and Hashline are from an earlier run of the same test. In Claude Code, Anchor saves most in a rename or a feature in many files, and small edits cost about the same. In Codex, Anchor is about equal to the built-in tools: it writes less, but it reads 9% more new and 17% more cached tokens.
 
 [`bench/RESULTS.md`](bench/RESULTS.md) has the method, the limits, and all results.
 
@@ -119,7 +121,7 @@ The server opens files only below its start directory. To allow more, for exampl
 | `anchor_outline` | Symbols, signatures, and line ranges of files or directories |
 | `anchor_read` | Lines, ranges, or symbols, with anchors |
 | `anchor_search` | Matches with anchors, ready for an edit |
-| `anchor_edit` | Edits in one file: all or none. Dry run and restore |
+| `anchor_edit` | Edits in one or more files: all or none. Dry run and restore |
 | `anchor_diff` | Symbols that changed since a Git revision |
 | `anchor_verify` | Checks old anchors, and lists syntax errors |
 

@@ -192,7 +192,7 @@ footer span { margin-right: auto; }
       <p class="lead">Most edit tools make the agent copy out the old text so it can be found and replaced. With Anchor, the agent sends a short reference and only the new code.</p>
     </div>
     <dl class="levels">
-      <div><dt>A symbol<code>UserService::authenticate</code></dt><dd>Replace, delete, or insert next to a function by its name. Or send only a new body and keep the signature. Works in Rust, Go, TypeScript, JavaScript, and Python.</dd></div>
+      <div><dt>A symbol<code>UserService::authenticate</code></dt><dd>Replace, delete, or insert next to a function by its name. Send only a new body, or change only some words in it. Works in Rust, Go, TypeScript, JavaScript, and Python.</dd></div>
       <div><dt>A range<code>42:ab-64:fx</code></dt><dd>All the lines are checked, not only the first and the last.</dd></div>
       <div><dt>A line<code>43:kd</code></dt><dd>A line number and two letters made from its text. Search results have them, so an agent can go from a match to an edit without a read.</dd></div>
     </dl>
@@ -208,7 +208,7 @@ footer span { margin-right: auto; }
     <ol class="steps">
       <li><h3>Prove that the agent saw this code</h3><p>Each output has a file version. An edit sends it back.</p></li>
       <li><h3>Find the code if the file changed</h3><p>Line edits follow the code only when the lines above and the lines below both point to the same place. If there is doubt, Anchor rejects the edit.</p></li>
-      <li><h3>Apply all the edits in memory</h3><p>A call can have many edits for a file. They all apply, or none do.</p></li>
+      <li><h3>Apply all the edits in memory</h3><p>One call can change many files. All the edits apply, or none do.</p></li>
       <li><h3>Check the syntax</h3><p>An edit that adds a syntax error is not written.</p></li>
       <li><h3>Replace the file in one step</h3><p>Anchor compares the file with the disk one last time. A lock keeps other Anchor servers out.</p></li>
     </ol>
@@ -227,14 +227,14 @@ footer span { margin-right: auto; }
           <tr><th scope="row">Hashline</th><td class="bar"><i style="width:69.2%"></i></td><td class="num">15,449</td><td class="num">547</td></tr>
           <tr><th scope="row">TrueLine</th><td class="bar"><i style="width:34.7%"></i></td><td class="num">7,743</td><td class="num">610</td></tr>
           <tr><th scope="row">Grep, partial reads, text replace</th><td class="bar"><i style="width:27.5%"></i></td><td class="num">6,137</td><td class="num">1,885</td></tr>
-          <tr class="us"><th scope="row">Anchor</th><td class="bar"><i style="width:9.3%"></i></td><td class="num">2,070</td><td class="num">357</td></tr>
+          <tr class="us"><th scope="row">Anchor</th><td class="bar"><i style="width:9.3%"></i></td><td class="num">2,070</td><td class="num">373</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="fine">A script made these calls as an ideal agent would. We selected the tasks. Tool definitions are not included: 1,518 tokens in a session for Anchor, 1,856 for TrueLine, 3,549 for Hashline.</p>
+    <p class="fine">A script made these calls as an ideal agent would. We selected the tasks. Tool definitions are not included: 1,682 tokens in a session for Anchor, 1,856 for TrueLine, 3,549 for Hashline.</p>
     <h3 class="gap">In real sessions, the difference is smaller</h3>
-    <p class="fine">We ran 90 graded sessions on five coding tasks. All the results were correct, with and without Anchor. In Claude Code, Anchor cost 20% less than the built-in tools, wrote 40% fewer tokens, and took 29% less time. The gain comes from tasks with many edits. Small edits cost about the same.</p>
-    <p class="fine">In Codex, Anchor used more tokens and 24% more time than the built-in tools. Use it there for safer edits, not to save tokens. <a href="https://github.com/esshka/anchor-mcp/blob/main/bench/RESULTS.md">See the method and all results</a>.</p>
+    <p class="fine">We ran 60 graded sessions on five coding tasks. All the results were correct, with and without Anchor. In Claude Code, Anchor cost 15% less than the built-in tools, wrote 49% fewer tokens, and took 38% less time. It saves most when a change is in many files. Small edits cost about the same.</p>
+    <p class="fine">In Codex, Anchor is about equal to the built-in tools. It wrote 10% fewer tokens but read more. Use it there for safer edits, not to save tokens. <a href="https://github.com/esshka/anchor-mcp/blob/main/bench/RESULTS.md">See the method and all results</a>.</p>
   </div>
 </section>
 

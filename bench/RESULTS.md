@@ -25,14 +25,14 @@ Hashline is commit `fae5fca`. TrueLine is commit `fc94560`. The fixture is the s
 
 | in / out / calls | native-full | native-grep | hashline | trueline | anchor |
 | --- | --- | --- | --- | --- | --- |
-| replace a body | 4144 / 691 / 2 | 589 / 728 / 3 | 1032 / 127 / 3 | 680 / 137 / 3 | 545 / 104 / 2 |
-| change one line | 1644 / 67 / 2 | 50 / 104 / 3 | 79 / 67 / 2 | 55 / 85 / 2 | 54 / 74 / 2 |
-| delete a function | 4144 / 231 / 2 | 197 / 268 / 3 | 395 / 79 / 3 | 323 / 88 / 3 | 213 / 49 / 2 |
-| body, file moved | 4144 / 691 / 2 | 589 / 728 / 3 | 1905 / 254 / 6 | 1386 / 274 / 6 | 549 / 104 / 2 |
+| replace a body | 4144 / 691 / 2 | 589 / 728 / 3 | 1032 / 127 / 3 | 680 / 137 / 3 | 545 / 108 / 2 |
+| change one line | 1644 / 67 / 2 | 50 / 104 / 3 | 79 / 67 / 2 | 55 / 85 / 2 | 54 / 78 / 2 |
+| delete a function | 4144 / 231 / 2 | 197 / 268 / 3 | 395 / 79 / 3 | 323 / 88 / 3 | 213 / 53 / 2 |
+| body, file moved | 4144 / 691 / 2 | 589 / 728 / 3 | 1905 / 254 / 6 | 1386 / 274 / 6 | 549 / 108 / 2 |
 | structure | 4116 / 11 / 1 | 591 / 46 / 1 | 6016 / 10 / 1 | 701 / 13 / 1 | 639 / 8 / 1 |
 | see new changes | 4121 / 11 / 1 | 4121 / 11 / 1 | 6022 / 10 / 1 | 4598 / 13 / 1 | 70 / 18 / 1 |
-| total | 22313 / 1702 / 10 | 6137 / 1885 / 14 | 15449 / 547 / 16 | 7743 / 610 / 16 | 2070 / 357 / 10 |
-| tool definitions | built in | built in | 3549 | 1856 | 1518 |
+| total | 22313 / 1702 / 10 | 6137 / 1885 / 14 | 15449 / 547 / 16 | 7743 / 610 / 16 | 2070 / 373 / 10 |
+| tool definitions | built in | built in | 3549 | 1856 | 1682 |
 
 - `native-full`: the agent always reads the full file, then replaces a string.
 - `native-grep`: the agent uses `grep` and reads only the correct lines, then replaces a string.
@@ -42,7 +42,7 @@ Hashline is commit `fae5fca`. TrueLine is commit `fc94560`. The fixture is the s
 | Goal | Result |
 | --- | --- |
 | Input tokens, 60% less than full reads | 91% less |
-| Output tokens, 40% less than string replacement | 79% less |
+| Output tokens, 40% less than string replacement | 78% less |
 | Warm read p95, 100 KB: less than 5 ms | Obeyed, section 1 |
 | Edit p95: less than 10 ms | Obeyed, section 1 |
 | Relocation of moved code: 95% or more | Obeyed, section 1 |
@@ -53,7 +53,7 @@ Hashline is commit `fae5fca`. TrueLine is commit `fc94560`. The fixture is the s
 
 - This is a script with an ideal agent, not a test with a model. It has no wrong calls. Section 6 is the live test.
 - Against an agent that uses `grep` well, the input for simple edits is almost equal. The gain is in the output, in moved files, and in deltas.
-- The tool definitions cost 1518 tokens in each session. In a session with only some small edits, this can be more than the gain.
+- The tool definitions cost 1682 tokens in each session. In a session with only some small edits, this can be more than the gain.
 - The tasks are few, and the author of this project selected them.
 
 ## 5. Live test of the plugin
@@ -88,7 +88,7 @@ Date: 2026-12-22. `bench/live.py` has the tasks and the graders. `bench/live-res
   The gain is in tasks with many edits: 25% to 34% less cost. The two tasks with one small edit cost about 5% more, and their ranges overlap.
 - **Claude Code, other tools:** TrueLine costs 4% less than the built-in tools. Hashline costs 11% more.
 - **Codex: Anchor is worse than the built-in tools.** It uses 22% more new input tokens, 51% more cached input tokens, 29% more output tokens, and 24% more time.
-  Codex reads with shell commands and changes many files with one patch: 4.6 calls for a session, against 9.0 with Anchor. `BL-024` is the work on this.
+  Codex reads with shell commands and changes many files with one patch: 4.6 calls for a session, against 9.0 with Anchor. Section 7 has the result of a change.
 
 ### Limits
 
@@ -151,3 +151,78 @@ Date: 2026-12-22. `bench/live.py` has the tasks and the graders. `bench/live-res
 | add a feature | 39 (38 to 42) | 25 (25 to 31) | 33 (29 to 34) | 32 (31 to 38) | 50 (30 to 53) | 57 (52 to 69) |
 | many edits | 24 (20 to 25) | 14 (13 to 14) | 13 (13 to 14) | 15 (15 to 19) | 26 (25 to 33) | 35 (34 to 40) |
 | sum of medians | 100 | 71 | 74 | 90 | 135 | 167 |
+
+## 7. Edits of many files, and `substitute`
+
+Date: 2026-12-22. The logs of section 6 showed two causes of the extra work in Codex: `anchor_edit` changed only one file in a call, and the instructions made the agent send full functions for small changes.
+Now one call changes many files, `substitute` changes only some words, and the instructions are new.
+
+The test is the same as in section 6: 60 new sessions, with and without Anchor, in a mixed sequence, after one round to fill the prompt cache. `bench/live-results-files.jsonl` has each session. All 60 results are correct.
+
+Anchor compared with the built-in tools (sums of the medians):
+
+| | Claude Code, before | Claude Code, now | Codex, before | Codex, now |
+| --- | ---: | ---: | ---: | ---: |
+| Cost | -20% | -15% | not known | not known |
+| Output tokens | -40% | -49% | +29% | -10% |
+| New input tokens | -15% | +1% | +22% | +9% |
+| Cached input tokens | -13% | +4% | +51% | +17% |
+| Time | -29% | -38% | +24% | -5% |
+| Calls in a session | 6.0 and 12.1 | 4.4 and 11.9 | 9.0 and 4.6 | 4.2 and 4.9 |
+
+- **Codex:** Anchor is now about equal to the built-in tools. It writes less and is not slower, but it still reads more. The goal of `BL-024` is not fully reached.
+- **Claude Code:** the rename costs 45% less than with the built-in tools (25% before). The task with many edits costs 13% more (25% less before): in two of three sessions, the agent searched with much context and then read the full file too.
+- The difference between 20% and 15% can be chance. Three sessions for each cell cannot show it.
+
+| Correct results | claude-native | claude-anchor | codex-native | codex-anchor |
+| --- | --- | --- | --- | --- |
+| rename | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| change one function | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| find a bug | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| add a feature | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| many edits | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+
+| Cost in USD, median | claude-native | claude-anchor |
+| --- | --- | --- |
+| rename | 0.096 (0.091 to 0.100) | 0.053 (0.053 to 0.058) |
+| change one function | 0.074 (0.064 to 0.079) | 0.079 (0.074 to 0.085) |
+| find a bug | 0.064 (0.064 to 0.076) | 0.068 (0.068 to 0.071) |
+| add a feature | 0.210 (0.188 to 0.228) | 0.139 (0.130 to 0.174) |
+| many edits | 0.140 (0.140 to 0.155) | 0.158 (0.118 to 0.171) |
+| sum of medians | 0.585 | 0.496 |
+
+| New input tokens, median | claude-native | claude-anchor | codex-native | codex-anchor |
+| --- | --- | --- | --- | --- |
+| rename | 13,754 (13,659 to 14,032) | 9,948 (9,940 to 10,135) | 4,075 (4,054 to 4,307) | 4,128 (4,126 to 4,135) |
+| change one function | 12,469 (12,221 to 16,052) | 14,101 (13,692 to 14,368) | 5,059 (4,719 to 5,270) | 4,549 (4,136 to 4,867) |
+| find a bug | 11,988 (11,811 to 13,315) | 12,271 (12,119 to 12,702) | 4,788 (4,421 to 5,602) | 5,878 (5,670 to 5,990) |
+| add a feature | 28,807 (27,271 to 33,480) | 23,591 (20,406 to 24,639) | 7,719 (7,291 to 8,013) | 8,873 (8,373 to 9,324) |
+| many edits | 24,662 (24,490 to 25,178) | 32,406 (22,688 to 35,072) | 7,116 (7,069 to 7,424) | 7,892 (7,879 to 8,164) |
+| sum of medians | 91,680 | 92,317 | 28,757 | 31,320 |
+
+| Cached input tokens, median | claude-native | claude-anchor | codex-native | codex-anchor |
+| --- | --- | --- | --- | --- |
+| rename | 125,949 (103,603 to 153,444) | 65,241 (65,240 to 90,496) | 46,357 (46,208 to 46,379) | 47,754 (47,753 to 47,765) |
+| change one function | 86,351 (82,402 to 132,162) | 122,788 (95,272 to 151,038) | 59,349 (59,204 to 73,613) | 73,193 (60,720 to 73,891) |
+| find a bug | 82,049 (81,911 to 108,104) | 118,889 (93,050 to 119,811) | 70,169 (59,303 to 73,931) | 75,902 (75,787 to 90,219) |
+| add a feature | 208,975 (186,885 to 225,699) | 198,251 (137,068 to 326,780) | 107,817 (92,997 to 108,280) | 108,319 (100,963 to 119,331) |
+| many edits | 102,040 (101,625 to 136,623) | 123,974 (113,201 to 126,590) | 49,350 (49,130 to 49,546) | 85,401 (68,944 to 101,500) |
+| sum of medians | 605,364 | 629,143 | 333,042 | 390,569 |
+
+| Output tokens, median | claude-native | claude-anchor | codex-native | codex-anchor |
+| --- | --- | --- | --- | --- |
+| rename | 2,831 (2,572 to 2,837) | 655 (654 to 796) | 302 (287 to 323) | 254 (253 to 263) |
+| change one function | 663 (643 to 1,138) | 1,156 (701 to 1,332) | 497 (483 to 538) | 307 (295 to 347) |
+| find a bug | 823 (817 to 1,240) | 872 (729 to 947) | 381 (365 to 407) | 412 (408 to 464) |
+| add a feature | 7,150 (6,027 to 7,402) | 3,100 (2,842 to 4,317) | 1,215 (1,208 to 1,219) | 1,004 (1,002 to 1,079) |
+| many edits | 3,146 (3,127 to 4,047) | 1,620 (1,588 to 1,829) | 611 (597 to 659) | 728 (711 to 764) |
+| sum of medians | 14,613 | 7,403 | 3,006 | 2,705 |
+
+| Seconds, median | claude-native | claude-anchor | codex-native | codex-anchor |
+| --- | --- | --- | --- | --- |
+| rename | 18 (16 to 18) | 6 (6 to 7) | 17 (15 to 18) | 15 (14 to 16) |
+| change one function | 8 (7 to 11) | 11 (7 to 13) | 25 (22 to 27) | 21 (19 to 23) |
+| find a bug | 8 (7 to 10) | 9 (7 to 9) | 24 (22 to 33) | 25 (24 to 39) |
+| add a feature | 45 (37 to 45) | 23 (21 to 33) | 45 (45 to 46) | 38 (35 to 54) |
+| many edits | 19 (18 to 24) | 12 (12 to 14) | 22 (22 to 24) | 28 (27 to 32) |
+| sum of medians | 98 | 61 | 133 | 127 |

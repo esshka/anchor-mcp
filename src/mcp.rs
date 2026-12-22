@@ -12,8 +12,8 @@ use crate::store::Workspace;
 const INSTRUCTIONS: &str = "\
 Read and edit source files with verified anchors. Prefer these tools to full-file reads and to edits that repeat old text.
 Outputs start with `path @version`. Lines are `42:ab|text`: `42:ab` is the anchor, `text` is the code.
-Workflow: anchor_outline or anchor_search, then anchor_read of the necessary symbols, then anchor_edit with `version`.
-If you know the symbol, edit it by name (`User::save`). Use the new version from each edit for the next one. Do not read the file again.
+Workflow: anchor_outline or anchor_search, then anchor_read of the necessary symbols, then one anchor_edit for all changes in all files, with the `version` of each file.
+For a small change use `substitute` (`find` and `text`), and do not send the function again. A symbol name is a valid anchor (`User::save`). Use the new version from each edit for the next one. Do not read the file again.
 If a different agent moved the code, old anchors still work when the code did not change. If an edit is rejected, use the lines in the error.";
 
 #[derive(Clone)]
@@ -48,7 +48,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Edit one file atomically. replace, delete, insert_before, insert_after: lines or a symbol. replace_body: the code inside the braces of a symbol. Rejects stale anchors and new syntax errors",
+        description = "Edit one or more files in one call: all or nothing. substitute: change only some words in a symbol, lines, or a file. replace, delete, insert_before, insert_after: full lines or a symbol. replace_body: the code inside the braces. Rejects stale anchors and new syntax errors",
         annotations(read_only_hint = false, destructive_hint = true)
     )]
     fn anchor_edit(&self, Parameters(p): Parameters<EditParams>) -> Answer {

@@ -56,7 +56,7 @@ fn main() -> Result<(), String> {
         .unwrap_or_default();
     let edit = |version: &str, i: usize| -> Result<String, String> {
         let json = format!(
-            r#"{{"path":"big.rs","version":"{version}","edits":[{{"op":"replace_body","at":"target","text":"{i}"}}]}}"#
+            r#"{{"files":[{{"path":"big.rs","version":"{version}","edits":[{{"op":"replace_body","at":"target","text":"{i}"}}]}}]}}"#
         );
         let p: EditParams = serde_json::from_str(&json).map_err(|e| e.to_string())?;
         let out = ops::edit(&ws, &p)?;

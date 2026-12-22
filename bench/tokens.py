@@ -126,7 +126,7 @@ def body(t, kind, shift=False):
     if kind == "anchor":
         v = t.call("anchor_read", targets=["edit.rs::body"], compact=True).split(" @")[1][:8]
         moved()
-        t.call("anchor_edit", path=f, version=v, edits=[{"op": "replace_body", "at": "body", "text": NEW_BODY}])
+        t.call("anchor_edit", files=[{"path": f, "version": v, "edits": [{"op": "replace_body", "at": "body", "text": NEW_BODY}]}])
     elif kind == "trueline":
         def look():
             hit = t.call("trueline_search", file_paths=[t.path(f)], pattern=find, context_lines=0)
@@ -168,7 +168,7 @@ def line(t, kind):
     if kind == "anchor":
         text = t.call("anchor_search", pattern="const MAX_CACHE", paths=[f])
         at = text.split("\n")[-1].split("|")[0]
-        t.call("anchor_edit", path=f, version=text.split(" @")[1][:8], edits=[{"op": "replace", "at": at, "text": new}])
+        t.call("anchor_edit", files=[{"path": f, "version": text.split(" @")[1][:8], "edits": [{"op": "replace", "at": at, "text": new}]}])
     elif kind == "trueline":
         text = t.call("trueline_search", file_paths=[t.path(f)], pattern="const MAX_CACHE", context_lines=0)
         at = re.search(r"->([a-z]+\d+)\t", text).group(1)
@@ -189,7 +189,7 @@ def delete(t, kind):
     size = GONE.count("\n")
     if kind == "anchor":
         v = t.call("anchor_read", targets=["edit.rs::nearby"], compact=True).split(" @")[1][:8]
-        t.call("anchor_edit", path=f, version=v, edits=[{"op": "delete", "at": "nearby"}])
+        t.call("anchor_edit", files=[{"path": f, "version": v, "edits": [{"op": "delete", "at": "nearby"}]}])
     elif kind == "trueline":
         hit = t.call("trueline_search", file_paths=[t.path(f)], pattern=find, context_lines=1)
         n = int(re.search(r"->[a-z]+(\d+)\t", hit).group(1)) - 1

@@ -14,7 +14,7 @@ import json, os, queue, random, re, shutil, statistics, subprocess, sys, tempfil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TAG = "v0.1.0"
-ANCHOR = [shutil.which("anchor") or ROOT + "/target/release/anchor", "mcp"]
+ANCHOR = [ROOT + "/target/release/anchor", "mcp"]
 END = " Do not run cargo; I will run the tests myself."
 HIDDEN = """mod common;
 use common::Bed;

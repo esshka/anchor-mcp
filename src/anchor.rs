@@ -8,6 +8,7 @@ pub struct Pos {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Place {
     Start,
+    File,
     Lines(Pos, Pos),
     Symbol(String),
 }
@@ -42,7 +43,9 @@ pub fn parse_anchor(s: &str) -> Result<Anchor, String> {
             checksum,
         });
     }
-    let place = if place.starts_with(|c: char| c.is_ascii_digit()) {
+    let place = if place == "*" {
+        Place::File
+    } else if place.starts_with(|c: char| c.is_ascii_digit()) {
         let (a, b) = place.split_once('-').unwrap_or((place, place));
         match (pos(a), pos(b)) {
             (Some(a), Some(b)) if a.line <= b.line => Place::Lines(a, b),

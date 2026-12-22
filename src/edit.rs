@@ -17,15 +17,18 @@ pub enum Op {
     InsertBefore,
     InsertAfter,
     ReplaceBody,
+    Substitute,
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Edit {
     pub op: Op,
-    /// `43:kd`, `42:ab-64:fx`, or a symbol such as `User::save`; `@checksum` is optional
+    /// `43:kd`, `42:ab-64:fx`, or a symbol such as `User::save`. For substitute also `*`, the full file
     pub at: String,
-    /// New lines, without prefixes
+    /// For substitute: the text to replace, each time it occurs as a whole word in `at`
+    pub find: Option<String>,
+    /// New code, without line prefixes
     pub text: Option<String>,
 }
 
@@ -57,6 +60,15 @@ pub fn resolve<'a>(cur: &'a Doc, proof: &Proof, anchor: &Anchor) -> Result<Found
                 moved_from: None,
             }),
             _ => Err("`0` needs the current `version`".into()),
+        },
+        Place::File => match proof {
+            Proof::Current => Ok(Found {
+                start: 0,
+                end: cur.lines.len(),
+                symbol: None,
+                moved_from: None,
+            }),
+            _ => Err("`*` needs the current `version`".into()),
         },
         Place::Lines(a, b) => lines(cur, proof, a, b, anchor.checksum),
         Place::Symbol(name) => {
@@ -200,9 +212,13 @@ pub fn plan(cur: &Doc, proof: &Proof, edits: &[Edit]) -> Result<Vec<Change>, Str
     let mut problems = Vec::new();
     for (index, edit) in edits.iter().enumerate() {
         let found = parse_anchor(&edit.at).and_then(|a| Ok((resolve(cur, proof, &a)?, a)));
-        let change = found.and_then(|(f, a)| change(cur, edit, &f, a.place == Place::Start, index));
-        match change {
-            Ok(c) => changes.push(c),
+        let made = found.and_then(|(f, a)| match (edit.op, a.place) {
+            (Op::Substitute, _) => substitute(cur, edit, &f, index),
+            (_, Place::File) => Err("`*` is valid for `substitute` only".into()),
+            (_, place) => Ok(vec![change(cur, edit, &f, place == Place::Start, index)?]),
+        });
+        match made {
+            Ok(c) => changes.extend(c),
             Err(e) => problems.push(format!(
                 "edit {} at `{}`: {e}{}",
                 index + 1,
@@ -254,6 +270,9 @@ fn change(
     index: usize,
 ) -> Result<Change, String> {
     let eol = cur.eol();
+    if edit.find.is_some() {
+        return Err("`find` is valid for `substitute` only".into());
+    }
     let text = match (edit.op, edit.text.as_deref()) {
         (Op::Delete, None | Some("")) => String::new(),
         (Op::Delete, _) => return Err("`delete` has no `text`".into()),
@@ -293,6 +312,7 @@ fn change(
             };
             (last.next..last.next, text)
         }
+        Op::Substitute => return Err("`substitute` is not a line edit".into()),
         Op::ReplaceBody => body(
             cur,
             at.symbol.ok_or("`replace_body` needs a symbol")?,
@@ -306,6 +326,41 @@ fn change(
         op: edit.op,
         moved: at.moved_from.map(|old| (old, at.start + 1)),
     })
+}
+
+/// One change for each time that `find` occurs. A part of a longer name is not a match.
+fn substitute(cur: &Doc, edit: &Edit, at: &Found, index: usize) -> Result<Vec<Change>, String> {
+    let eol = cur.eol();
+    let lines = |t: &str| t.replace("\r\n", "\n").replace('\n', eol);
+    let find = edit.find.as_deref().filter(|f| !f.is_empty());
+    let find = lines(find.ok_or("`substitute` needs `find`")?);
+    let text = lines(edit.text.as_deref().ok_or("`substitute` needs `text`")?);
+    let scope = match (cur.lines.get(at.start), at.end.checked_sub(1)) {
+        (Some(first), Some(last)) => first.start..cur.lines[last].end,
+        _ => 0..0,
+    };
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let (first, last) = (word(find.chars().next()), word(find.chars().next_back()));
+    let changes: Vec<Change> = cur.text[scope.clone()]
+        .match_indices(&find)
+        .map(|(i, _)| scope.start + i..scope.start + i + find.len())
+        .filter(|s| !(first && word(cur.text[..s.start].chars().next_back())))
+        .filter(|s| !(last && word(cur.text[s.end..].chars().next())))
+        .map(|span| Change {
+            splice: Splice {
+                span,
+                text: text.clone(),
+            },
+            insert: false,
+            index,
+            op: edit.op,
+            moved: at.moved_from.map(|old| (old, at.start + 1)),
+        })
+        .collect();
+    if changes.is_empty() {
+        return Err("`find` does not occur there as a whole word".into());
+    }
+    Ok(changes)
 }
 
 /// Symbol edits replace full lines, so no other code can be on them.
