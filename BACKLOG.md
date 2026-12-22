@@ -15,7 +15,6 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 | BL-015 | Obey the deny rules of the client | `IDEA` | `P2` | `SECURITY` |
 | BL-016 | Measure with live agents | `IDEA` | `P2` | `TEST` |
 | BL-017 | Keep snapshots on the disk | `IDEA` | `P3` | `FEAT` |
-| BL-018 | Select a license and publish | `IDEA` | `P2` | `CHORE` |
 
 ## Item Details
 
@@ -96,19 +95,6 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - `src/store.rs`.
 - **Acceptance Criteria:**
   - When the server restarts, an old version is still known.
-
-### BL-018: Select a license and publish
-
-- **ID:** BL-018
-- **Title:** Select a license and publish
-- **Status:** `IDEA`
-- **Priority:** `P2`
-- **Type:** `CHORE`
-- **Goal:** Let other persons use the project.
-- **Scope:**
-  - `LICENSE`, `Cargo.toml`, CI.
-- **Acceptance Criteria:**
-  - When a user runs `cargo install`, the binary is installed.
 
 ## Completed (Unreleased)
 
@@ -359,6 +345,23 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - When GitHub Pages serves `docs/` from `main`, the landing page is shown.
 - **Approval:** The user asked for this item on 2026-12-22.
 - **Result:** Screenshots at 1360 px and 390 px. The comparison facts come from the source, and from calls to the Hashline server. The links use `github.com/esshka/anchor-mcp`, which does not exist yet, so the page was not checked on GitHub Pages.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-018: Select a license and publish
+
+- **ID:** BL-018
+- **Title:** Select a license and publish
+- **Status:** `DONE`
+- **Priority:** `P2`
+- **Type:** `CHORE`
+- **Goal:** Let other persons use the project.
+- **Scope:**
+  - `LICENSE`, `Cargo.toml`, CI.
+- **Acceptance Criteria:**
+  - When a user runs `cargo install`, the binary is installed.
+- **Approval:** The user approved the MIT license, the public repository, and GitHub Pages on 2026-12-22.
+- **Result:** The page answers at `https://esshka.github.io/anchor-mcp/`. `cargo install --git`, and the plugin installation from GitHub in Claude Code and Codex, work in temporary folders. Limit: there is no CI yet, and no release tag.
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 
