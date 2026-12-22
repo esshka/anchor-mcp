@@ -12,14 +12,14 @@ The code was read, not copied.
 | Proof for an edit | Line hash, plus a file hash in the header | Checksum of the range that was read |
 | Block edits | Counts braces or indentation. No AST. | None |
 | Structure | None | `tree-sitter` outline and semantic diff |
-| Moved lines | 3-way merge against a cached snapshot | Rejects. Tells the agent to read again. |
+| Moved lines | The MCP server rejects them. The library `Editor` has a 3-way merge. | Rejects. Tells the agent to read again. |
 | Write | Direct by default. Atomic with `--safe`. | Atomic rename with an mtime check |
 | MCP tools | 8 | 6 |
 
 ## 2. Corrections to the first plan
 
-1. The plan says that no project recovers moved anchors. Hashline does (`recovery.rs`, `merge.rs`).
-   Its own comment records that the merge can have no conflicts and be wrong, because it accepts ambiguity.
+1. The plan says that no project recovers moved anchors. The Hashline library has code for it (`recovery.rs`, `merge.rs`), but its MCP server rejected a line that moved by 2 lines in a test.
+   A comment in that code records that the merge can have no conflicts and be wrong, because it accepts ambiguity.
    `anchor-mcp` rejects ambiguity.
 2. The plan uses 2-character line hashes as the proof for a line edit. Hashline changed from 2 to 4 characters.
    A 2-character tag accepts a changed line about one time in 676.

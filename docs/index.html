@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anchor: verified file edits for coding agents</title>
+<meta name="description" content="An MCP server for Claude Code and Codex. Agents read only the code they need, and every edit is checked against the file before it is written.">
+<meta property="og:title" content="Anchor: verified file edits for coding agents">
+<meta property="og:description" content="Agents read only the code they need, and every edit is checked against the file before it is written.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312303f'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='16' cy='8.5' r='2.7'/%3E%3Cpath d='M16 11.5V26M11 15.5h10M6.5 18.5c.6 4.6 4.400 7.500 9.500 7.500s8.900-2.900 9.500-7.500'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..700&family=Spline+Sans+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --deep: #ffffff; --shelf: #e3f0f5; --shoal: #c3dfea; --line: #8fbccd;
+  --land: #f7e6b0; --mark: #a8175f; --ink: #12303f; --quiet: #48636f;
+  --mono: "Spline Sans Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--deep); color: var(--ink); font: 400 1.0625rem/1.6 Archivo, system-ui, sans-serif; }
+a { color: inherit; text-decoration-color: var(--line); text-underline-offset: .2em; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 3px solid var(--mark); outline-offset: 3px; }
+h1, h2, h3 { font-stretch: 112%; font-weight: 600; line-height: 1.12; letter-spacing: -.018em; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.35rem, 4.6vw, 3.7rem); }
+h2 { font-size: clamp(1.65rem, 2.8vw, 2.25rem); }
+h3 { font-size: 1.125rem; letter-spacing: -.005em; line-height: 1.35; }
+p { margin: 0; max-width: 64ch; text-wrap: pretty; }
+code, pre { font-family: var(--mono); font-size: .875em; }
+pre { margin: 0; }
+.wrap { width: min(72rem, 100% - 2.5rem); margin-inline: auto; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.75rem; padding-block: 1.25rem; }
+.brand { display: flex; align-items: center; gap: .6rem; font-weight: 600; font-stretch: 112%; font-size: 1.2rem; margin-right: auto; text-decoration: none; }
+.brand svg { width: 1.65rem; }
+.top a:not(.brand) { font-size: .97rem; text-decoration: none; padding-block: .3rem; }
+.top a:not(.brand):hover { text-decoration: underline; }
+
+.sea { position: relative; isolation: isolate; overflow: hidden; background: var(--shelf); }
+.chart { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.chart text { font: italic 400 15px Archivo, sans-serif; fill: #5f93a8; }
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 3.5rem; align-items: center; padding-block: 3.5rem 5rem; }
+.hero p { font-size: 1.2rem; line-height: 1.55; margin-top: 1.4rem; max-width: 40ch; }
+.actions { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; align-items: center; margin-top: 2rem; }
+.button { background: var(--ink); color: #fff; text-decoration: none; font-weight: 600; padding: .8rem 1.35rem; border-radius: 6px; }
+.button:hover { background: #1d4a60; }
+
+.demo { background: var(--deep); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.demo fieldset { border: 0; margin: 0; padding: 1rem 1.1rem .9rem; display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; }
+.demo legend { float: left; width: 100%; padding: 0; margin-bottom: .55rem; font-weight: 600; }
+.demo label { cursor: pointer; }
+.demo input { position: absolute; opacity: 0; }
+.demo label span { display: block; padding: .38rem .8rem; border: 1px solid var(--line); border-radius: 99px; font-size: .92rem; }
+.demo label:hover span { background: var(--shelf); }
+.demo input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+.demo input:focus-visible + span { outline: 3px solid var(--mark); outline-offset: 2px; }
+.file { border-block: 1px solid var(--shoal); padding-block: .6rem; min-height: 22rem; overflow-x: auto; font: 400 .84rem/1.62 var(--mono); }
+.row { display: grid; grid-template-columns: 4.3rem 1fr; white-space: pre; min-width: max-content; }
+.row b { font-weight: 400; color: #54808f; text-align: right; padding-right: .9rem; }
+.row span { padding-right: 1rem; }
+.row.other { background: var(--land); }
+.row.hit { box-shadow: inset 4px 0 var(--mark); background: #fbeaf2; }
+.row.hit b { color: var(--mark); font-weight: 500; }
+.talk { padding: .9rem 1.1rem 1.1rem; display: grid; gap: .7rem; min-height: 10.4rem; align-content: start; }
+.talk h3 { font-size: .97rem; }
+.talk pre { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: .84rem; margin-top: .1rem; }
+.key { display: inline-block; width: .9em; height: .9em; background: var(--land); border: 1px solid #d9bd6a; vertical-align: -.1em; margin-right: .35em; }
+.talk .note { font-size: .92rem; line-height: 1.5; margin: 0; max-width: none; color: var(--quiet); }
+
+section { padding-block: 5.5rem; }
+section + section { border-top: 1px solid var(--shoal); }
+.lead { margin-top: 1rem; font-size: 1.12rem; }
+.split { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 2.5rem 4rem; }
+
+.levels { margin: 0; display: grid; }
+.levels > div { display: grid; grid-template-columns: minmax(0, 17rem) 1fr; gap: .4rem 2rem; padding-block: 1.3rem; border-top: 1px solid var(--shoal); }
+.levels > div:first-child { border-top: 0; padding-top: .2rem; }
+.levels dt { font-weight: 600; }
+.levels dt code { display: block; font-weight: 500; color: var(--mark); margin-top: .25rem; overflow-wrap: anywhere; }
+.levels dd { margin: 0; }
+
+.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; }
+.steps li { counter-increment: s; position: relative; padding: 0 0 1.7rem 3.4rem; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: -.15rem; width: 2.1rem; height: 2.1rem; border: 1.5px solid var(--ink); border-radius: 50%; display: grid; place-items: center; font-weight: 600; background: var(--deep); }
+.steps li:not(:last-child)::after { content: ""; position: absolute; left: 1rem; top: 2.1rem; bottom: .3rem; border-left: 1.5px dashed var(--line); }
+.steps p { color: var(--quiet); margin-top: .15rem; }
+
+.scroll { overflow-x: auto; margin-top: 2.2rem; }
+table { border-collapse: collapse; width: 100%; text-align: left; font-size: 1rem; line-height: 1.45; }
+th, td { padding: .8rem 1.1rem .8rem 0; border-top: 1px solid var(--shoal); vertical-align: top; }
+thead th { border-top: 0; font-stretch: 108%; font-size: 1.08rem; font-weight: 600; white-space: nowrap; }
+tbody th { font-weight: 500; }
+.compare { min-width: 50rem; }
+.compare tbody th { width: 23%; }
+.compare td { width: 24%; }
+.compare .us { background: var(--shelf); padding-inline: 1.1rem; }
+.compare .us + * { padding-left: 1.1rem; }
+.no { color: var(--quiet); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.bars { min-width: 36rem; }
+.bars .bar { width: 45%; }
+.bar i { display: block; height: 1.2rem; margin-top: .1rem; background: var(--line); border-radius: 0 3px 3px 0; min-width: 2px; }
+.bars .us .bar i { background: var(--mark); }
+.bars .us th { font-weight: 700; }
+.fine { margin-top: 1.4rem; color: var(--quiet); }
+
+.install { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem; margin-top: 2rem; }
+.cmd { position: relative; background: var(--ink); color: #eaf5f9; border-radius: 8px; margin-top: .8rem; }
+.cmd pre { overflow-x: auto; padding: 1.05rem 1.15rem; line-height: 1.75; padding-right: 5.2rem; }
+.cmd button { position: absolute; top: .65rem; right: .65rem; font: 500 .85rem Archivo, sans-serif; color: inherit; background: #27495a; border: 0; border-radius: 5px; padding: .4rem .7rem; cursor: pointer; }
+.cmd button:hover { background: #356277; }
+.cmd :focus-visible { outline-color: #fff; }
+.limits { margin: 0; padding-left: 1.1rem; display: grid; gap: .8rem; max-width: 66ch; }
+.limits ::marker { color: var(--mark); }
+footer { background: var(--shelf); padding-block: 2.2rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: .6rem 2rem; }
+footer span { margin-right: auto; }
+
+@media (max-width: 56rem) {
+  .hero, .split, .install { grid-template-columns: minmax(0, 1fr); }
+  .hero { gap: 2.5rem; padding-block: 2rem 3.5rem; }
+  section { padding-block: 3.75rem; }
+}
+@media (max-width: 36rem) {
+  .levels > div { grid-template-columns: 1fr; }
+  .brand { width: 100%; }
+  .top { column-gap: 1.2rem; }
+  .chart text { display: none; }
+  .cmd pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .compare { min-width: 42rem; font-size: .93rem; }
+  .compare tr > :first-child { position: sticky; left: 0; width: 8rem; background: var(--deep); }
+  .file, .talk pre { font-size: .76rem; }
+  .file { min-height: 20rem; }
+  .row { grid-template-columns: 3.6rem 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="sea">
+  <svg class="chart" viewBox="0 0 1440 860" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g stroke="#8fbccd" stroke-width="1.2">
+      <path fill="#eef7fa" d="M-40 810C120 780 300 850 460 800S700 420 900 420s240 190 420 130 180-90 220-80v460H-40z"/>
+      <path fill="#fff" d="M-40 850C200 830 420 890 600 800s250-190 430-160 230 150 400 110 180-60 230-50v300H-40z"/>
+      <path fill="#d3e8f0" d="M930-40c-30 90 40 150 150 160s170 70 260 50 110-60 200-50V-40z"/>
+      <path fill="#c3dfea" d="M1060-40c0 60 60 100 150 100s120 40 190 30 90-30 140-30V-40z"/>
+      <path fill="#f7e6b0" stroke="#b89a4a" d="M1210-40c10 34 50 52 110 50s70 20 120 16 70-10 100-8V-40z"/>
+    </g>
+    <g><text x="52" y="520">14</text><text x="585" y="96">7</text><text x="636" y="560">31</text><text x="800" y="60">9</text><text x="930" y="800">58</text><text x="1385" y="330">12</text><text x="1390" y="720">47</text><text x="28" y="250">11</text><text x="1120" y="92">3</text></g>
+  </svg>
+  <header class="wrap top">
+    <a class="brand" href="#"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="6" r="3"/><path d="M16 9.500V28M10 14h12M4.500 18.500C5.200 24.200 9.800 28 16 28s10.800-3.800 11.500-9.500"/></svg>Anchor</a>
+    <a href="#how">How it works</a>
+    <a href="#numbers">Measurements</a>
+    <a href="#compare">Comparison</a>
+    <a href="https://github.com/esshka/anchor-mcp">GitHub</a>
+  </header>
+  <main class="wrap hero">
+    <div>
+      <h1>Agent edits that land on the right code, even after it moves</h1>
+      <p>Anchor is an MCP server for Claude Code and Codex. Agents read only the code they need, and every edit is checked against the file before it is written.</p>
+      <div class="actions"><a class="button" href="#install">Install Anchor</a><a href="https://github.com/esshka/anchor-mcp/blob/main/docs/DESIGN.md">Read the protocol</a></div>
+    </div>
+    <div class="demo">
+      <fieldset>
+        <legend>An agent read line 7. Before it could edit, another agent:</legend>
+        <label><input type="radio" name="s" value="same"><span>did nothing</span></label>
+        <label><input type="radio" name="s" value="moved" checked><span>moved the line</span></label>
+        <label><input type="radio" name="s" value="changed"><span>changed the line</span></label>
+      </fieldset>
+      <div class="file" id="file" tabindex="0" role="region" aria-label="session.rs after the edit"></div>
+      <div class="talk">
+        <div><h3>The agent sends</h3><pre>replace 7:fs, version d6d73d79
+        self.active &amp;&amp; self.user.is_some()</pre></div>
+        <div aria-live="polite"><h3>Anchor answers</h3><pre id="reply"></pre></div>
+        <p class="note" id="note"></p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<section id="how">
+  <div class="wrap split">
+    <div>
+      <h2>Point at code instead of repeating it</h2>
+      <p class="lead">Most edit tools make the agent copy out the old text so it can be found and replaced. With Anchor, the agent sends a short reference and only the new code.</p>
+    </div>
+    <dl class="levels">
+      <div><dt>A symbol<code>UserService::authenticate</code></dt><dd>Replace, delete, or insert next to a function by its name. Or send only a new body and keep the signature. Works in Rust, Go, TypeScript, JavaScript, and Python.</dd></div>
+      <div><dt>A range<code>42:ab-64:fx</code></dt><dd>All the lines are checked, not only the first and the last.</dd></div>
+      <div><dt>A line<code>43:kd</code></dt><dd>A line number and two letters made from its text. Search results have them, so an agent can go from a match to an edit without a read.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <h2>What happens before a write</h2>
+      <p class="lead">If a step fails, the file stays as it was. The agent gets the reason and, for line edits, the current lines, so it can correct the edit without another read.</p>
+    </div>
+    <ol class="steps">
+      <li><h3>Prove that the agent saw this code</h3><p>Each output has a file version. An edit sends it back.</p></li>
+      <li><h3>Find the code if the file changed</h3><p>Line edits follow the code only when the lines above and the lines below both point to the same place. If there is doubt, Anchor rejects the edit.</p></li>
+      <li><h3>Apply all the edits in memory</h3><p>A call can have many edits for a file. They all apply, or none do.</p></li>
+      <li><h3>Check the syntax</h3><p>An edit that adds a syntax error is not written.</p></li>
+      <li><h3>Replace the file in one step</h3><p>Anchor compares the file with the disk one last time. A lock keeps other Anchor servers out.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="numbers">
+  <div class="wrap">
+    <h2>Fewer tokens in, fewer tokens out</h2>
+    <p class="lead">Tokens for the same six tasks: change a function body, change a line, delete a function, edit a file that moved, learn the structure of a file, and see new changes.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Token measurements">
+      <table class="bars">
+        <thead><tr><th>Tool</th><th>Tokens in, to scale</th><th class="num">Tokens in</th><th class="num">Tokens out</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Full reads, text replace</th><td class="bar"><i style="width:100%"></i></td><td class="num">22,313</td><td class="num">1,702</td></tr>
+          <tr><th scope="row">Hashline</th><td class="bar"><i style="width:69.2%"></i></td><td class="num">15,449</td><td class="num">547</td></tr>
+          <tr><th scope="row">TrueLine</th><td class="bar"><i style="width:34.7%"></i></td><td class="num">7,743</td><td class="num">610</td></tr>
+          <tr><th scope="row">Grep, partial reads, text replace</th><td class="bar"><i style="width:27.5%"></i></td><td class="num">6,137</td><td class="num">1,885</td></tr>
+          <tr class="us"><th scope="row">Anchor</th><td class="bar"><i style="width:9.3%"></i></td><td class="num">2,070</td><td class="num">357</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fine">A script made these calls as an ideal agent would. We selected the tasks. Tool definitions are not included: 1,518 tokens in a session for Anchor, 1,856 for TrueLine, 3,549 for Hashline.</p>
+    <p class="fine">In single live runs with Claude Code, a change in three files cost $0.074 with Anchor and $0.114 with the built-in tools. Two small tasks cost more with Anchor: $0.057 against $0.045, and $0.064 against $0.052. <a href="https://github.com/esshka/anchor-mcp/blob/main/bench/RESULTS.md">See the method and all results</a>.</p>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Anchor, Hashline, and TrueLine</h2>
+    <p class="lead">Anchor builds on ideas from two good projects. This is how their MCP servers differ.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Comparison of Anchor, Hashline, and TrueLine">
+      <table class="compare">
+        <thead><tr><td></td><th scope="col" class="us">Anchor</th><th scope="col"><a href="https://github.com/quangdang46/hashline">Hashline</a></th><th scope="col"><a href="https://github.com/rjkaes/trueline-mcp">TrueLine</a></th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Edit a function by name</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+          <tr><th scope="row">Function boundaries</th><td class="us">From the syntax tree</td><td>Estimated from braces or indentation</td><td class="no">No block edits</td></tr>
+          <tr><th scope="row">What a range edit checks</th><td class="us">Every line</td><td>The first line</td><td>Every line that was read</td></tr>
+          <tr><th scope="row">If the code moved</th><td class="us">Follows it to any line, if the lines above and below agree</td><td>Rejects, and asks for a new read</td><td>Rejects, and asks for a new read</td></tr>
+          <tr><th scope="row">New syntax errors</th><td class="us">Rejected before the write</td><td class="no">Not checked</td><td class="no">Not checked</td></tr>
+          <tr><th scope="row">How it writes</th><td class="us">Atomic, always with a lock</td><td>Directly, lock optional</td><td>Atomic, no lock</td></tr>
+          <tr><th scope="row">Undo an edit</th><td class="us">Yes, while the server runs</td><td class="no">No</td><td class="no">No</td></tr>
+          <tr><th scope="row">File outline</th><td class="us">5 languages</td><td class="no">No</td><td>19 languages</td></tr>
+          <tr><th scope="row">Diff by symbol</th><td class="us">Yes</td><td class="no">No</td><td>Yes</td></tr>
+          <tr><th scope="row">Read only what changed</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+          <tr><th scope="row">Token limit for output</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+          <tr><th scope="row">Obeys Claude deny rules</th><td class="us no">Not yet</td><td class="no">No</td><td>Yes</td></tr>
+          <tr><th scope="row">Create, rename, or remove files</th><td class="us no">No</td><td>Yes</td><td class="no">No</td></tr>
+          <tr><th scope="row">Tools</th><td class="us">6</td><td>8</td><td>6</td></tr>
+          <tr><th scope="row">Written in</th><td class="us">Rust</td><td>Rust</td><td>TypeScript</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fine">From the source of Anchor 0.1.0, Hashline 0.10.0, and TrueLine 2.13.1, on 22 December 2026.</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p class="lead">Build the <code>anchor</code> program with Rust 1.89 or later. Then add the plugin, which has the server, a skill, and a short reminder for the agent.</p>
+    <div class="cmd"><pre>cargo install --git https://github.com/esshka/anchor-mcp</pre></div>
+    <div class="install">
+      <div><h3>Claude Code</h3><div class="cmd"><pre>claude plugin marketplace add esshka/anchor-mcp
+claude plugin install anchor@anchor</pre></div></div>
+      <div><h3>Codex</h3><div class="cmd"><pre>codex plugin marketplace add esshka/anchor-mcp
+codex plugin add anchor@anchor</pre></div></div>
+    </div>
+    <p class="fine">Start a new session after the installation. For other MCP clients, run <code>anchor mcp</code> as a stdio server.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <h2>Know the limits</h2>
+    <ul class="limits">
+      <li>Anchor does not obey the deny rules of your client yet. It can read files such as <code>.env</code> below the directory where it starts.</li>
+      <li>It changes existing files. Your agent creates new files with its built-in tools.</li>
+      <li>If another agent changed the line directly above or below a line edit, Anchor rejects the edit. Edits by symbol name do not have this limit.</li>
+      <li>The syntax check does not check types or behavior. Run your tests.</li>
+    </ul>
+  </div>
+</section>
+
+<footer><div class="wrap"><span>Anchor 0.1.0</span><a href="https://github.com/esshka/anchor-mcp">Source code</a><a href="https://github.com/esshka/anchor-mcp/blob/main/docs/DESIGN.md">Protocol</a><a href="https://github.com/esshka/anchor-mcp/blob/main/CHANGELOG.md">Changelog</a></div></footer>
+
+<script>
+// Tags and answers are real output of anchor 0.1.0 for these files.
+const head = ["mc|impl Session {"], open = ["fr|    fn open(&mut self) {", "qd|        self.active = true;", "qg|    }", "ad|", "lk|    fn is_valid(&self) -> bool {"], end = ["qg|    }", "kr|}"];
+const done = "*mq|        self.active && self.user.is_some()";
+const states = {
+  same: { rows: [...head, ...open, done, ...end], reply: "session.rs @b03e5be2 (was @d6d73d79)\n1 7:mq", note: "The version is current, so the position is exact." },
+  moved: { rows: ["+mb|use std::time::Instant;", "+ad|", ...head, "+bo|    fn touch(&mut self) {", "+zb|        self.seen = Instant::now();", "+qg|    }", "+ad|", ...open, done, ...end], reply: "session.rs @1321c3ab (was @54751ab9)\n1 13:mq (moved 7 -> 13)", note: "Added by the other agent. The edit followed the line to 13." },
+  changed: { rows: [...head, ...open, "+pq|        self.active && !self.locked", ...end], reply: "REJECTED session.rs: nothing written\nedit 1 at `7:fs`: stale: the lines or their context changed", note: "Changed by the other agent. Its work is safe. The answer also shows the current lines." },
+};
+const $ = (id) => document.getElementById(id);
+function show(name) {
+  const s = states[name];
+  $("file").replaceChildren(...s.rows.map((r, i) => {
+    const kind = { "+": "other", "*": "hit" }[r[0]], [tag, ...text] = (kind ? r.slice(1) : r).split("|");
+    const row = document.createElement("div"), n = document.createElement("b"), t = document.createElement("span");
+    row.className = "row " + (kind || "");
+    n.textContent = `${i + 1}:${tag}`;
+    t.textContent = text.join("|") || " ";
+    row.append(n, t);
+    return row;
+  }));
+  $("reply").textContent = s.reply;
+  $("note").textContent = s.note;
+  if (name !== "same") $("note").insertAdjacentHTML("afterbegin", '<i class="key"></i>');
+}
+document.querySelectorAll("input[name=s]").forEach((i) => i.addEventListener("change", () => show(i.value)));
+show(document.querySelector("input[name=s]:checked").value);
+document.querySelectorAll(".cmd").forEach((box) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "Copy";
+  b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(box.querySelector("pre").textContent); b.textContent = "Copied"; }
+    catch { b.textContent = "Select the text"; }
+    setTimeout(() => (b.textContent = "Copy"), 1800);
+  });
+  box.append(b);
+});
+</script>
+</body>
+</html>

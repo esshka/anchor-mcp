@@ -16,6 +16,7 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 | `plugin/` | The plugin for Claude Code and Codex: server, skill, session reminder. |
 | `.claude-plugin/` | The marketplace file that points to `plugin/`. |
 | `integrations/` | The instructions that users copy for Codex and Claude Code. |
+| `docs/index.html` | The landing page for GitHub Pages. The demo has real server output. |
 | `docs/DESIGN.md` | The protocol: anchors, proof, rebase, edits, output formats. |
 | `docs/ARCHITECTURE.md` | The modules, the data flow, the limits, and the glossary. |
 | `docs/RESEARCH.md` | The study of Hashline and TrueLine, and the changes to the first plan. |
@@ -41,7 +42,7 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 3. `anchor mcp` uses stdout for JSON-RPC. Do not print to stdout from the library.
 4. The tool descriptions cost tokens in each session. Keep them short. Keep six tools or fewer.
 5. A skill alone is not sufficient: in tests, agents ignored it and used their built-in tools. Keep the session reminder and `alwaysLoad` in `plugin/`.
-6. If you change a tool or a parameter, change `plugin/skills/` and `integrations/instructions.md` too.
+6. If you change a tool or a parameter, change `plugin/skills/`, `integrations/instructions.md`, `README.md`, and `docs/index.html` too.
 7. Keep each source file under 700 lines.
 
 ## 4. Verification Commands

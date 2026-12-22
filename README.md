@@ -1,38 +1,95 @@
 # anchor-mcp
 
-An MCP server and a CLI that let coding agents read less and edit safely.
+Anchor is an MCP server and a CLI that let coding agents, such as Claude Code and Codex, read less code and edit it safely.
 
-- **Verified edits.** The agent sends a short anchor, not the old text. The server checks it against the file before each write.
-- **Three anchor levels.** A line (`43:kd`), a range (`42:ab-64:fx`), or a symbol (`UserService::authenticate`).
-- **Smart rebase.** If a different agent moved the code, the edit follows it. If the code changed, or the place is not certain, the edit is rejected.
-- **Syntax check.** An edit that adds a syntax error does not reach the disk.
-- **Less output.** Outlines, token budgets, and deltas that show only what changed.
+## What Anchor does
 
-Symbols work in Rust, Go, TypeScript, JavaScript, and Python. Line and range anchors work in all UTF-8 files.
+Most agents change a file in this way: read all of it, copy the old text, and send the new text. This has two problems.
+
+- **It costs tokens.** The agent reads code that it does not need, and writes old code again only to find it.
+- **It can damage code.** If the user or a different agent changed the file after the read, the edit can land on old or wrong code.
+
+Anchor gives the agent short references, called anchors. Each line that it reads has one:
+
+```text
+src/auth.rs @5b1f09aa
+42:ab|fn authenticate(user: &User) -> bool {
+43:kd|    user.is_active
+44:fx|}
+```
+
+To change the function, the agent sends the name or the anchor, the file version, and only the new code:
+
+```json
+{"path": "src/auth.rs", "version": "5b1f09aa", "edits": [
+  {"op": "replace_body", "at": "authenticate", "text": "user.is_active && user.verified"}
+]}
+```
+
+Before the write, Anchor does these checks:
+
+1. **Is the code the same as the agent saw?** If not, Anchor rejects the edit and writes nothing.
+2. **Did the code move?** Then the edit follows it, but only if the place is certain.
+3. **Does the edit add a syntax error?** Then Anchor rejects it.
+
+Anchor can also show the outline of a file, only the lines that changed since the last read, and the symbols that changed since a Git revision.
+
+Symbol names work in Rust, Go, TypeScript, JavaScript, and Python. Line and range anchors work in all UTF-8 files.
+
+## Comparison
+
+| | Anchor | [Hashline](https://github.com/quangdang46/hashline) | [TrueLine](https://github.com/rjkaes/trueline-mcp) |
+| --- | --- | --- | --- |
+| Edit a function by name | Yes | No | No |
+| Function boundaries | From the syntax tree | Estimated from braces or indentation | No block edits |
+| What a range edit checks | Every line | The first line | Every line that was read |
+| If the code moved | Follows it to any line, if the lines above and below agree | Rejects, and asks for a new read | Rejects, and asks for a new read |
+| New syntax errors | Rejected before the write | Not checked | Not checked |
+| How it writes | Atomic, always with a lock | Directly, lock optional | Atomic, no lock |
+| Undo an edit | Yes, while the server runs | No | No |
+| File outline | 5 languages | No | 19 languages |
+| Diff by symbol | Yes | No | Yes |
+| Read only what changed | Yes | No | No |
+| Token limit for output | Yes | No | No |
+| Obeys Claude deny rules | Not yet | No | Yes |
+| Create, rename, or remove files | No | Yes | No |
+| Tools | 6 | 8 | 6 |
+| Written in | Rust | Rust | TypeScript |
+
+This is for the MCP servers, from the source of Anchor 0.1.0, Hashline 0.10.0, and TrueLine 2.13.1, on 2026-12-22.
+
+Tokens for the same six tasks, made by a script:
+
+| | Anchor | Hashline | TrueLine | Full reads, text replace | Grep, partial reads, text replace |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tokens in | 2,070 | 15,449 | 7,743 | 22,313 | 6,137 |
+| Tokens out | 357 | 547 | 610 | 1,702 | 1,885 |
+
+In live runs, Anchor cost less for a change in three files and more for two small tasks. [`bench/RESULTS.md`](bench/RESULTS.md) has the method, the limits, and all results.
 
 ## Install
 
 You need Rust 1.89 or later.
 
 ```sh
-cargo install --path .
+cargo install --git https://github.com/esshka/anchor-mcp
 ```
 
-This installs the binary `anchor`.
+This installs the binary `anchor`. In a clone, use `cargo install --path .`.
 
 Then install the plugin. It has the MCP server, a skill, and a short reminder at the start of a session. The reminder blocks nothing.
 
 **Claude Code:**
 
 ```sh
-claude plugin marketplace add /path/to/anchor-mcp
+claude plugin marketplace add esshka/anchor-mcp
 claude plugin install anchor@anchor
 ```
 
 **Codex:**
 
 ```sh
-codex plugin marketplace add /path/to/anchor-mcp
+codex plugin marketplace add esshka/anchor-mcp
 codex plugin add anchor@anchor
 ```
 
@@ -53,27 +110,25 @@ The server opens files only below its start directory. To allow more, for exampl
 | `anchor_diff` | Symbols that changed since a Git revision |
 | `anchor_verify` | Checks old anchors, and lists syntax errors |
 
-## Example
+## Command line
 
-```console
-$ anchor read src/auth.rs::authenticate
-src/auth.rs @5b1f09aa
-# authenticate 42:ab-44:fx@8acd91ef
-42:ab|fn authenticate(user: &User) -> bool {
-43:kd|    user.is_active
-44:fx|}
-
-$ anchor edit <<'JSON'
-{"path": "src/auth.rs", "version": "5b1f09aa",
- "edits": [{"op": "replace_body", "at": "authenticate", "text": "user.is_active && user.verified"}]}
-JSON
+```sh
+anchor outline src
+anchor read src/auth.rs::authenticate
+anchor search "is_active" src
+anchor edit < edit.json
+anchor diff
 ```
 
-The CLI has no memory between calls. Thus the rebase of line anchors, `since`, and `restore` work only in the MCP server.
+`anchor edit` reads the JSON of the example above from stdin. The CLI has no memory between calls. Thus the rebase of line anchors, `since`, and `restore` work only in the MCP server.
 
-## Measurements
+## Limits
 
-[`bench/RESULTS.md`](bench/RESULTS.md) has the numbers, the method, and the limits.
+- Anchor does not obey the deny rules of the client yet. It can read files such as `.env` below its start directory.
+- It changes existing files only. Use the built-in tools of the agent to create files.
+- The syntax check does not check types or behavior.
+
+[`docs/DESIGN.md`](docs/DESIGN.md) section 9 has the other limits.
 
 ## Documents
 

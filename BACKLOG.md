@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-021`
+**Next ID:** `BL-022`
 
 ## Active Items
 
@@ -341,6 +341,24 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - When a user gives a normal code task, the agent uses the anchor tools.
 - **Approval:** The user asked for this item on 2026-12-22.
 - **Result:** `claude plugin validate` passes. Live runs: `bench/RESULTS.md` section 5. In Codex 0.179.0, the installation and the server entry were checked in a temporary home, without a model. The agent did not load the skill in the last runs, because the reminder was sufficient. The skill text for rejected edits has no live test.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-021: Add a landing page and a comparison
+
+- **ID:** BL-021
+- **Title:** Add a landing page and a comparison
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `DOCS`
+- **Goal:** Let new users understand what Anchor does and how it differs from Hashline and TrueLine.
+- **Scope:**
+  - `README.md`, `docs/index.html`, `docs/RESEARCH.md`. The code does not change.
+- **Acceptance Criteria:**
+  - The README explains the function of Anchor and compares the three tools.
+  - When GitHub Pages serves `docs/` from `main`, the landing page is shown.
+- **Approval:** The user asked for this item on 2026-12-22.
+- **Result:** Screenshots at 1360 px and 390 px. The comparison facts come from the source, and from calls to the Hashline server. The links use `github.com/esshka/anchor-mcp`, which does not exist yet, so the page was not checked on GitHub Pages.
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 
