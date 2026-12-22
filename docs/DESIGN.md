@@ -92,7 +92,8 @@ An agent pays for each call with a new request to the model, so one call for a f
 | `substitute` | Changes `find` to `text` in the lines | Changes `find` to `text` in the symbol |
 
 - All anchors refer to the file before the call. Overlapping edits are rejected.
-- `text` has no line prefixes. One newline at the end is optional. An empty `text` is an error: use `delete`.
+- `text` has no line prefixes. One newline at the end is optional. An empty `text` is an error: use `delete`. For `replace` and `replace_body`, one newline is empty too. For an insert, it is an empty line.
+- A read of a full file, a search, and a diff cut a line after 1000 characters and say so. A read of a line, a range, or a symbol shows all. An edit that removes the hidden part needs an anchor with the checksum of such a read, or a `text` that contains the hidden part.
 - `replace_body` corrects the indentation if the first line does not have the indentation of the body. If it does, the text is used as it is.
 - `substitute` changes each place where `find` occurs as a whole word: `line` does not match `newline`. In JavaScript and TypeScript, `foo` does not match `$foo`, `foo$bar`, or `#foo`. In Ruby, `save` does not match `save!`, `save?`, `@save`, or `$save`, but it matches `save` in `save=`. In Clojure, `user` does not match `user-id`, `user?`, or `->user`. `at: "*"` is the full file, and it needs the current version. If there is no match, the edit is rejected.
 - `insert_after` at `0` inserts at the start of the file. It is the only anchor for an empty file.
@@ -101,14 +102,14 @@ Sequence: lock all files in path order, then for each file: load, find anchors, 
 
 **More than one file.** A file system cannot change many files in one step. If one step fails, the server undoes the earlier ones. If a program reads the files between two renames, it can see a mix. If the server stops there, some files are new and some are old.
 
-**Syntax check.** If the file had no syntax errors, a new one rejects the edit. If the file had errors, the edit is rejected only if the number of errors increases. `allow_syntax_errors` disables the check, because a grammar can be older than the language.
+**Syntax check.** If the file had no syntax errors, a new one rejects the edit. If the file had errors, each error of the result must be an old one: at the same place in the code that did not change, or in a larger part that already had an error. The number of errors must not increase. A Python block without code is an error too, although the grammar accepts it. `allow_syntax_errors` disables the check, because a grammar can be older than the language.
 
 **Create, rename, remove.** An entry of `files` can have `create`, `rename_to`, or `remove`.
 
 | Field | Rule |
 | --- | --- |
 | `create` | The path must not exist. Missing directories are made. A new syntax error rejects it |
-| `rename_to` | Needs the current version. The new path must not exist. `edits` of the entry apply first. The permissions stay |
+| `rename_to` | Needs the current version. The new path must not exist. `edits` of the entry apply first. The permissions stay. If the new name has a different language, all the text must be correct in it |
 | `remove` | Needs the current version. The snapshot stays, so `restore` can write the file again |
 
 The existence of a path is checked again by the system during the write, so a file of a different program is never replaced. After an error, empty directories that the server made can stay. A file that Anchor removed gets its permissions back with its text.
@@ -137,7 +138,7 @@ src/auth.rs @5b1f09aa
 | `full` | `anchor_read` with a path only |
 | `delta` | `anchor_read` with `since: "<version>"`: only the changed lines |
 
-`budget` is the maximum output in tokens. The server estimates 3 bytes for each token, which is higher than the usual count for code. It stops at a full line and lists the targets that did not fit, in a form that the agent can send again.
+`budget` is the maximum output in tokens. The server estimates 3 bytes for each token, which is higher than the usual count for code. It stops at a full line and lists the targets that did not fit, in a form that the agent can send again. A header and its first line go together, so a line is never below the title of a different file. If one long line is larger than the budget, the answer gives the budget that it needs.
 
 ## 7. Tools
 

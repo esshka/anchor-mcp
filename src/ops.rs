@@ -10,7 +10,7 @@ use crate::batch::unseen;
 pub use crate::batch::{EditParams, edit};
 use crate::doc::Doc;
 use crate::edit::{Proof, find_symbol, resolve};
-use crate::render::{Out, clip, diff_lines, numbered};
+use crate::render::{Out, clip, diff_lines, hidden, numbered, numbered_full};
 use crate::store::Workspace;
 
 pub type Answer = Result<String, String>;
@@ -72,23 +72,50 @@ pub fn read(ws: &Workspace, p: &ReadParams) -> Answer {
                 continue;
             }
         };
+        // A line must never be below the title of a different file, so the titles wait for it.
+        let mut heads = Vec::new();
         if last.as_ref() != Some(&real) {
-            out.line(&title(ws, &real, &doc));
-            last = Some(real);
+            heads.push(title(ws, &real, &doc));
+            last = Some(real.clone());
         }
+        let row = |i, is_all: bool| match (p.compact, is_all) {
+            (true, true) => clip(doc.line(i)),
+            (true, false) => doc.line(i).to_string(),
+            (false, true) => numbered(&doc, i),
+            (false, false) => numbered_full(&doc, i),
+        };
         for (head, start, end) in parts {
-            if !full && let Some(head) = head {
-                out.line(&head);
-            }
-            let row = |i| match p.compact {
-                true => clip(doc.line(i)),
-                false => numbered(&doc, i),
+            let is_all = head.is_none();
+            heads.extend(head);
+            let mut fits = |i: usize| {
+                let row = row(i, is_all);
+                let lines: Vec<&str> = heads.iter().chain([&row]).map(String::as_str).collect();
+                let fits = out.lines(&lines);
+                if fits {
+                    heads.clear();
+                }
+                fits
             };
-            let cut = (start..end).find(|i| full || !out.line(&row(*i)));
-            if let Some(cut) = cut {
+            if let Some(cut) = (start..end).find(|i| full || !fits(*i)) {
+                // A second call with the same budget must not stop at the same line.
+                let next = [
+                    title(ws, &real, &doc),
+                    format!("# {}", doc.anchor_sum(cut, end)),
+                    row(cut, is_all),
+                ];
+                let need = Out::budget_for(&next);
+                let note = match !full && !hidden(doc.line(cut)).is_empty() {
+                    true => format!(" (line {} needs `budget: {need}`)", cut + 1),
+                    false => String::new(),
+                };
                 full = true;
-                out.omit(format!("{path}:{}-{end}", cut + 1));
+                out.omit(format!("{path}:{}-{end}{note}", cut + 1));
             }
+        }
+        // Only an empty file has a title without lines.
+        if doc.lines.is_empty() && !out.line(&heads.concat()) {
+            full = true;
+            out.omit(target.clone());
         }
     }
     let text = out.finish();
@@ -189,9 +216,15 @@ pub fn verify(ws: &Workspace, p: &VerifyParams) -> Answer {
     };
     for text in &p.anchors {
         out += "\n";
-        out += &match parse_anchor(text).and_then(|a| resolve(&cur, &proof, &a)) {
-            Ok(f) if f.moved_from.is_some() => {
-                format!("moved {text} -> {}", cur.anchor_sum(f.start, f.end))
+        let found = parse_anchor(text).and_then(|a| Ok((resolve(&cur, &proof, &a)?, a.checksum)));
+        out += &match found {
+            // A checksum says that the caller saw the full text, so it does not get a new one.
+            Ok((f, sum)) if f.moved_from.is_some() => {
+                let now = match sum {
+                    Some(_) => cur.anchor_sum(f.start, f.end),
+                    None => cur.anchor(f.start, f.end),
+                };
+                format!("moved {text} -> {now}")
             }
             Ok(_) => format!("ok {text}"),
             Err(e) => format!("invalid {text}: {e}"),

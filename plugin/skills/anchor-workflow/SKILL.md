@@ -106,6 +106,7 @@ Nothing was written, so the file is safe. Read the reason:
 | Reason | Do |
 | --- | --- |
 | `stale` | The code changed after you saw it. Read the changes with `since` and your version, then decide again with the new version. Do not send the old text without a check: it can remove the work of a different agent |
+| `does not show` | The line is longer than 1000 characters, and you saw only its start. Read it as `path:line` or `path::symbol`, then send its anchor with the `@checksum` |
 | `is ambiguous` | Use one of the full names or anchors in the error |
 | `new syntax error` | Correct your code. Use `allow_syntax_errors` only if the grammar is wrong and the code is correct |
 | `needs a known version` | Send the version from the latest output, or read the target again |

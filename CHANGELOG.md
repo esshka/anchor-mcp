@@ -15,6 +15,8 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 - `restore` undoes only the last edit of a file. To undo more edits, go back one edit in each call. [BL-031]
 - `substitute` knows the names of each language: `foo` does not match `$foo` or `#foo` in JavaScript and TypeScript, or `foo!`, `foo?`, `@foo`, and `$foo` in Ruby. [BL-061]
+- A read of a line, a range, or a symbol shows long lines completely. An edit that removes text that a full read or a search does not show needs the checksum. [BL-043]
+- `anchor_diff` compares the code, not the spaces. It shows a changed attribute as `declaration`. [BL-032]
 
 ### Fixed
 
@@ -23,6 +25,11 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - Give a removed file its permissions back if it returns after `restore` or after an error. [BL-057]
 - Do not replace a symbolic link that points to the renamed file. [BL-058]
 - Do not move a line edit to a different branch, for example from `if` to `else`, or to the same branch after its condition changed. [BL-060]
+- Do not empty a line, a symbol, or a file if `text` is only a newline. [BL-029]
+- Do not call a changed attribute, text literal, or Python indentation harmless in `anchor_diff`. [BL-032]
+- Reject a Python block without code, and a new syntax error that takes the place of an old one. [BL-033]
+- Do not show a line below the title of a different file if the budget is small. [BL-041]
+- Check a renamed file with the grammar of its new language. [BL-059]
 
 ## [0.4.0] - 2026-12-22
 

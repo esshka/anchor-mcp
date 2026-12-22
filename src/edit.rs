@@ -11,6 +11,7 @@ use crate::doc::Doc;
 use crate::flow::steps;
 use crate::lang::{Lang, Parsed, Splice, Symbol};
 use crate::locate::{aligned, only, relocate};
+use crate::render::hidden;
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -292,7 +293,13 @@ pub fn plan(cur: &Doc, proof: &Proof, edits: &[Edit]) -> Result<Vec<Change>, Str
         let made = found.and_then(|(f, a)| match (edit.op, a.place) {
             (Op::Substitute, _) => substitute(cur, edit, &f, index),
             (_, Place::File) => Err("`*` is valid for `substitute` only".into()),
-            (_, place) => Ok(vec![change(cur, edit, &f, place == Place::Start, index)?]),
+            (_, place) => {
+                let change = change(cur, edit, &f, place == Place::Start, index)?;
+                if a.checksum.is_none() {
+                    no_hidden_text(cur, edit, &change)?;
+                }
+                Ok(vec![change])
+            }
         });
         match made {
             Ok(c) => changes.extend(c),
@@ -363,6 +370,9 @@ fn change(
             t.strip_suffix('\n').unwrap_or(&t).to_string()
         }
     };
+    if text.is_empty() && matches!(edit.op, Op::Replace | Op::ReplaceBody) {
+        return Err("`text` is empty: use `delete` to remove code".into());
+    }
     if is_start && edit.op != Op::InsertAfter {
         return Err("`0` is valid for `insert_after` only".into());
     }
@@ -407,6 +417,28 @@ fn change(
         op: edit.op,
         moved: at.moved_from.map(|old| (old, at.start + 1)),
     })
+}
+
+/// A read of the full file and a search cut long lines. The caller must not remove the rest
+/// without knowing it. A checksum comes from a read that shows all.
+fn no_hidden_text(cur: &Doc, edit: &Edit, change: &Change) -> Result<(), String> {
+    let span = &change.splice.span;
+    for i in cur.line_at(span.start)..cur.lines.len() {
+        let line = &cur.lines[i];
+        if line.start >= span.end {
+            break;
+        }
+        let rest = hidden(cur.line(i));
+        let kept = edit.text.as_ref().is_some_and(|t| t.contains(rest));
+        if !rest.is_empty() && !kept && span.end > line.end - rest.len() {
+            return Err(format!(
+                "line {} has {} bytes that a full read or a search does not show. Read this line, range, or symbol, and send its anchor with the `@checksum`",
+                i + 1,
+                rest.len()
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// One change for each time that `find` occurs. A part of a longer name is not a match.

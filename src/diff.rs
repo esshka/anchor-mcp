@@ -1,85 +1,106 @@
 use std::collections::BTreeSet;
 
 use crate::doc::Doc;
-use crate::lang::{Lang, Symbol};
+use crate::lang::Symbol;
 use crate::render::diff_lines;
+use crate::tokens::{Kind, Token, tokens};
 
 const MAX_MINI_DIFF: usize = 10;
+/// In place of the name of the symbol, so that a rename changes nothing else.
+const NAME: &str = "name";
 
 struct Item<'a> {
     symbol: &'a Symbol,
     full: String,
-    head: String,
-    body: String,
+    /// The attributes and the declaration, without the attached comments.
+    head: Vec<String>,
+    body: Vec<String>,
+    /// Letters and digits in the body.
+    logic: usize,
 }
 
-fn squash(text: &str, lang: Option<Lang>) -> String {
-    let line = |l: &str| {
-        let words = l.split_whitespace().collect::<Vec<_>>().join(" ");
-        // In Python the indentation is part of the logic.
-        let indent = match lang {
-            Some(Lang::Python) => l.len() - l.trim_start().len(),
-            _ => 0,
-        };
-        " ".repeat(indent) + &words
+/// The first byte of the symbol, with its comments and attributes.
+fn start(doc: &Doc, s: &Symbol) -> usize {
+    // Other code can be before a symbol on its first line.
+    match doc.line_at(s.node.start) == s.start {
+        true => s.node.start,
+        false => doc.lines[s.start].start,
+    }
+}
+
+/// Splits each symbol in head and body. Code of nested symbols is not in the body.
+/// The second result is the code that is not in a symbol, such as imports.
+fn items(doc: &Doc) -> (Vec<Item<'_>>, Vec<String>) {
+    let Some(parsed) = doc.parsed() else {
+        return (Vec::new(), Vec::new());
     };
-    let lines = text.lines().filter(|l| !l.trim().is_empty());
-    lines.map(line).collect::<Vec<_>>().join("\n")
-}
-
-/// Splits each symbol in head and body. Text of nested symbols is not in the body.
-fn items(doc: &Doc) -> Vec<Item<'_>> {
-    let symbols = doc.parsed().map_or(&[][..], |p| &p.symbols);
-    symbols
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            let split = s.body.as_ref().map_or_else(
-                || {
-                    let text = &doc.text[s.node.clone()];
-                    s.node.start + text.find('\n').unwrap_or(text.len())
-                },
-                |b| b.start,
-            );
-            let mut body = String::new();
-            let mut at = split;
-            let nested = symbols[i + 1..]
+    let symbols = &parsed.symbols;
+    let mut parts: Vec<Vec<Token>> = symbols.iter().map(|_| Vec::new()).collect();
+    let mut outside = Vec::new();
+    let (mut open, mut next): (Vec<usize>, usize) = (Vec::new(), 0);
+    for t in tokens(doc, parsed) {
+        while next < symbols.len() && start(doc, &symbols[next]) <= t.bytes.start {
+            open.push(next);
+            next += 1;
+        }
+        open.retain(|s| symbols[*s].node.end > t.bytes.start);
+        let mut inner = open.iter().rev();
+        match inner.find(|s| {
+            t.bytes.end <= symbols[**s].node.end && start(doc, &symbols[**s]) <= t.bytes.start
+        }) {
+            Some(s) => parts[*s].push(t),
+            // The nodes around all symbols are always there.
+            None if t.kind == Kind::Node && t.depth == 0 => {}
+            None => outside.push(format!("{} {}", t.depth, t.text)),
+        }
+    }
+    let item = |(symbol, all): (&'_ Symbol, Vec<Token>)| {
+        let sign = |t: &&Token| t.kind == Kind::Leaf && matches!(&t.text[..], "=" | "{");
+        let split = match &symbol.body {
+            Some(b) => b.start,
+            None => all
                 .iter()
-                .take_while(|n| n.node.start < s.node.end);
-            for n in nested {
-                if n.node.start >= at {
-                    // The comments of a nested symbol belong to it.
-                    let start = doc.lines[n.start].start.clamp(at, n.node.start);
-                    body.push_str(&doc.text[at..start]);
-                    at = n.node.end;
+                .find(sign)
+                .map_or(symbol.node.end, |t| t.bytes.start),
+        };
+        let top = all.first().map_or(0, |t| t.depth);
+        let (mut head, mut body, mut logic) = (Vec::new(), Vec::new(), 0);
+        for t in all {
+            let is_head = t.bytes.start < split;
+            let attached = t.bytes.start < symbol.node.start;
+            if t.kind == Kind::Leaf && !is_head {
+                logic += t.text.chars().filter(|c| c.is_alphanumeric()).count();
+            }
+            if !(attached && t.kind == Kind::Comment) {
+                let row = if t.text == symbol.name {
+                    NAME.into()
+                } else {
+                    format!("{} {}", t.depth - top, t.text)
+                };
+                if is_head {
+                    head.push(row)
+                } else {
+                    body.push(row)
                 }
             }
-            body.push_str(&doc.text[at..s.node.end]);
-            Item {
-                symbol: s,
-                full: s.full_name(),
-                head: squash(&doc.text[s.node.start..split], None),
-                body: squash(&body, doc.lang),
-            }
-        })
-        .collect()
-}
-
-/// Lines that are not in a symbol, such as imports.
-fn outside(doc: &Doc) -> Vec<&str> {
-    let mut covered = vec![false; doc.lines.len()];
-    for s in doc.parsed().map_or(&[][..], |p| &p.symbols) {
-        covered[s.start..s.end].fill(true);
-    }
-    (0..doc.lines.len())
-        .filter(|i| !covered[*i])
-        .map(|i| doc.line(i).trim())
-        .filter(|l| !l.is_empty())
-        .collect()
+        }
+        (head, body, logic)
+    };
+    let all = symbols.iter().zip(parts).map(|(symbol, part)| {
+        let (head, body, logic) = item((symbol, part));
+        Item {
+            symbol,
+            full: symbol.full_name(),
+            head,
+            body,
+            logic,
+        }
+    });
+    (all.collect(), outside)
 }
 
 pub fn semantic(old: &Doc, new: &Doc) -> Vec<String> {
-    let (before, after) = (items(old), items(new));
+    let ((before, old_outside), (after, new_outside)) = (items(old), items(new));
     let mut free: Vec<&Item> = after.iter().collect();
     let mut take = |accept: &dyn Fn(&Item) -> bool| -> Option<&Item> {
         let i = free.iter().position(|n| accept(n))?;
@@ -103,11 +124,10 @@ pub fn semantic(old: &Doc, new: &Doc) -> Vec<String> {
     }
     let mut out = Vec::new();
     let mut renamed = BTreeSet::new();
-    let has_logic = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).count() > 3;
     for o in lost {
-        let same_body = |n: &Item| n.body == o.body && has_logic(&n.body);
-        let without_name = |i: &Item| i.head.replacen(&i.symbol.name, "", 1);
-        let same_head = |n: &Item| without_name(n) == without_name(o);
+        let same_body = |n: &Item| n.body == o.body && n.logic > 3;
+        let without_name = |i: &Item| i.symbol.signature.replacen(&i.symbol.name, "", 1);
+        let same_head = |n: &Item| n.head == o.head || without_name(n) == without_name(o);
         let next = take(&|n| same_body(n) && same_head(n)).or_else(|| take(&same_body));
         let Some(n) = next else {
             out.push(format!("- {}", o.full));
@@ -127,15 +147,20 @@ pub fn semantic(old: &Doc, new: &Doc) -> Vec<String> {
         out.push(format!("+ {} {}", n.full, place(n)));
     }
     for (o, n) in pairs {
-        if o.head != n.head {
+        let same_signature = o.symbol.signature == n.symbol.signature;
+        if o.head != n.head && !same_signature {
             out.push(signature(o, n));
         }
-        if o.body != n.body {
-            out.push(format!("body {} {}", n.full, place(n)));
-            out.extend(mini_diff(old, o.symbol, new, n.symbol));
-        }
+        let what = match (o.body != n.body, o.head != n.head && same_signature) {
+            (true, _) => "body",
+            // An attribute, or a part that the signature does not show.
+            (false, true) => "declaration",
+            (false, false) => continue,
+        };
+        out.push(format!("{what} {} {}", n.full, place(n)));
+        out.extend(mini_diff(old, o.symbol, new, n.symbol));
     }
-    if outside(old) != outside(new) {
+    if old_outside != new_outside {
         out.push("lines outside symbols changed: use `text: true`".into());
     }
     out

@@ -13,9 +13,11 @@ use similar::{Algorithm, DiffOp, capture_diff_slices};
 use crate::anchor::parse_version;
 use crate::doc::Doc;
 use crate::edit::{Change, Edit, Op, Proof, apply, plan};
+use crate::lang::Lang;
 use crate::ops::{Answer, proof, title};
 use crate::render::diff_lines;
 use crate::store::{Workspace, readable};
+use crate::syntax;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -251,7 +253,7 @@ fn prepare(
     if let Some(text) = &f.create {
         let new = Arc::new(Doc::new(text.clone(), &path));
         if !broken {
-            syntax(&Doc::new(String::new(), &path), &new)?;
+            syntax::check(&Doc::new(String::new(), &path), &new, &[], &[])?;
         }
         let report = format!("{} created", title(ws, &path, &new));
         let again = false;
@@ -313,8 +315,15 @@ fn prepare(
     };
     let (text, spans) = apply(&old, &changes);
     let new = Arc::new(Doc::after(&old, &text, &changes, &path));
-    if !broken {
-        syntax(&old, &new)?;
+    let target = to.as_deref().filter(|t| Lang::from_path(t) != old.lang);
+    match target {
+        _ if broken => {}
+        // The errors of the old language say nothing about the new one.
+        Some(to) => {
+            let empty = Doc::new(String::new(), to);
+            syntax::check(&empty, &Doc::new(new.raw(), to), &[], &[])?;
+        }
+        None => syntax::check(&old, &new, &changes, &spans)?,
     }
     let moved = changes.iter().filter_map(|c| Some((c.index, c.moved?)));
     let moved: BTreeMap<_, _> = moved.collect();
@@ -468,30 +477,6 @@ fn places(
             format!("\n{} {}{more}", i + 1, shown.join(" "))
         })
         .collect()
-}
-
-fn syntax(old: &Doc, new: &Doc) -> Result<(), String> {
-    let (Some(before), Some(after)) = (old.parsed(), new.parsed()) else {
-        return Ok(());
-    };
-    if after.errors.len() <= before.errors.len() {
-        return Ok(());
-    }
-    let is_old = |line: usize| {
-        let hash = new.lines.get(line - 1).map(|l| l.hash);
-        let mut known = before.errors.iter();
-        known.any(|e| old.lines.get(e.line - 1).map(|l| l.hash) == hash)
-    };
-    let mut fresh: Vec<_> = after.errors.iter().filter(|e| !is_old(e.line)).collect();
-    if fresh.is_empty() {
-        fresh = after.errors.iter().collect();
-    }
-    let list: Vec<_> = fresh
-        .iter()
-        .take(3)
-        .map(|e| format!("line {}:{} of the result: {}", e.line, e.column, e.what))
-        .collect();
-    Err(format!("new syntax error: {}", list.join("; ")))
 }
 
 #[cfg(test)]

@@ -4,6 +4,8 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
+use crate::clojure;
+
 /// One step into a control-flow node: its kind, the part of it, and its condition.
 #[derive(Debug, PartialEq)]
 pub struct Step {
@@ -29,6 +31,12 @@ pub fn steps(root: Node, text: &str, bytes: Range<usize>) -> Vec<Step> {
             more = c.start_byte() <= bytes.start && cursor.goto_next_sibling();
         }
         let Some((child, part)) = next else {
+            // In Clojure, a line can have more than one form of a list.
+            let mut cursor = node.walk();
+            let first = node
+                .children(&mut cursor)
+                .find(|c| c.end_byte() > bytes.start);
+            out.extend(first.and_then(|c| clojure_step(node, c, text)));
             return out;
         };
         if is_control(node.kind()) {
@@ -38,8 +46,17 @@ pub fn steps(root: Node, text: &str, bytes: Range<usize>) -> Vec<Step> {
                 head: head(node, child, text),
             });
         }
+        out.extend(clojure_step(node, child, text));
         node = child;
     }
+}
+
+fn clojure_step(node: Node, child: Node, text: &str) -> Option<Step> {
+    Some(Step {
+        kind: node.kind().to_string(),
+        part: None,
+        head: clojure::branch(text, node, child)?,
+    })
 }
 
 fn is_control(kind: &str) -> bool {

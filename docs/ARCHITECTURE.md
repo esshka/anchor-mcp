@@ -9,8 +9,10 @@ Version: 0.4.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 | `doc.rs` | `Doc`: one immutable file version, its lines, hashes, tags, and lazy symbols | No |
 | `anchor.rs` | The parser for anchors, versions, and targets | No |
 | `flow.rs` | The conditions, loops, and cases around a place, for relocation | No |
+| `syntax.rs` | The syntax errors, and the check that an edit adds none | No |
+| `tokens.rs` | The code without its format, for `anchor_diff` | No |
 | `symbol.rs` | The names of a symbol, and the parts of a declaration with more names | No |
-| `lang.rs` | `tree-sitter`: symbols and syntax errors for 7 languages | No |
+| `lang.rs` | `tree-sitter`: symbols for 7 languages | No |
 | `clojure.rs` | The definitions and the name characters of Clojure | No |
 | `locate.rs` | The relocation of lines from an old version | No |
 | `edit.rs` | Anchor resolution, the edit plan, and the new text | No |

@@ -85,6 +85,32 @@ fn close(n: Node) -> Option<usize> {
     (last.kind() == ")" && !last.is_missing()).then(|| last.start_byte())
 }
 
+/// The condition for a part of a form such as `if` or `cond`. `None` for all other forms.
+pub fn branch(text: &str, n: Node, part: Node) -> Option<String> {
+    let head = head(text, n)?;
+    let all = values(n);
+    let at = all.iter().position(|v| *v == part).unwrap_or(0);
+    let form = |i: usize| all.get(i).map_or("", |v| &text[v.byte_range()]);
+    // The number of forms before the pairs of a test and its result.
+    let pairs = match head {
+        "if" | "if-not" | "if-let" | "if-some" => return Some(format!("{head} {} {at}", form(1))),
+        "when" | "when-not" | "when-let" | "when-some" | "when-first" | "while" | "catch"
+        | "finally" => return Some(format!("{head} {}", form(1))),
+        "cond" => 1,
+        "case" | "cond->" | "cond->>" => 2,
+        "condp" => 3,
+        _ => return None,
+    };
+    let test = match at > pairs && (at - pairs) % 2 == 1 {
+        true => form(at - 1),
+        false => "",
+    };
+    Some(format!(
+        "{head} {} {test}",
+        if pairs > 1 { form(1) } else { "" }
+    ))
+}
+
 fn head<'d>(text: &'d str, n: Node) -> Option<&'d str> {
     (n.kind() == "list_lit").then_some(())?;
     symbol_name(text, *values(n).first()?)

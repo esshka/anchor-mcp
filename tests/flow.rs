@@ -41,7 +41,7 @@ fn edit(file: &str, old: &str, new: &str) -> (Result<String, String>, String) {
     (b.edit(p), b.text(file))
 }
 
-const CASES: [(&str, &str); 16] = [
+const CASES: [(&str, &str); 20] = [
     (
         "a.rs",
         "fn go(t: bool) {\n    if t {\n        A\n    } else {\n        B\n    }\n}\n",
@@ -105,6 +105,22 @@ const CASES: [(&str, &str); 16] = [
     (
         "c.rb",
         "def a(t)\n  begin\n    A\n  rescue E\n    B\n  ensure\n    z()\n  end\nend\n",
+    ),
+    (
+        "a.clj",
+        "(defn a [t]\n  (if t\n    (do\n      A\n      nil)\n    (do\n      B\n      nil)))\n",
+    ),
+    (
+        "b.clj",
+        "(defn a [t]\n  (cond\n    (= t 1) (do\n      A\n      nil)\n    :else (do\n      B\n      nil)))\n",
+    ),
+    (
+        "c.clj",
+        "(defn a [t]\n  (case t\n    1 (do\n      A\n      nil)\n    (do\n      B\n      nil)))\n",
+    ),
+    (
+        "d.clj",
+        "(defn a [t]\n  (try\n    (do\n      A\n      nil)\n    (catch E e\n      B\n      nil)))\n",
     ),
 ];
 

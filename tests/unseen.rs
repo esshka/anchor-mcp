@@ -92,7 +92,14 @@ fn an_incomplete_delta_does_not_give_the_current_version() {
         let full = read(need);
         assert!(!full.contains("not shown") && full.matches("other_agent").count() > 0);
         assert_eq!(version(&full), current);
-        b.edit(body(&version(&full), "second", "mine();")).unwrap();
+        // A long line needs the checksum too.
+        let shown = b.read(json!(["a.rs::second"]));
+        let sum = shown.lines().nth(1).unwrap().rsplit_once('@').unwrap().1;
+        let at = match work.len() > 1000 && !work.contains('\n') {
+            true => format!("second@{sum}"),
+            false => "second".to_string(),
+        };
+        b.edit(body(&version(&full), &at, "mine();")).unwrap();
         assert!(!b.text("a.rs").contains("other_agent"));
     }
 }

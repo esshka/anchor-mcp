@@ -14,3 +14,5 @@ pub mod render;
 pub mod review;
 pub mod store;
 pub mod symbol;
+pub mod syntax;
+pub mod tokens;

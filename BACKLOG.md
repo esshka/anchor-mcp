@@ -107,6 +107,135 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 
+### BL-029: Avoid a panic after writing an empty document
+
+- **ID:** BL-029
+- **Title:** Avoid a panic after writing an empty document
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Return a reliable edit result when normalization removes all text.
+- **Scope:**
+  - `src/edit.rs` in `change`, `src/ops.rs` in `edit`, `src/doc.rs`, `tests/edit.rs`, `tests/tools.rs`.
+- **Reproduction:**
+  1. Create `p.txt` containing `last` without a final newline. Run `anchor read p.txt`.
+  2. Pass the version and line anchor to `anchor edit` with `op: "replace"` and JSON `"text":"\n"`. At `4df89e4` the CLI exited 101 in `Doc::tag` after emptying the file.
+  3. Repeat on v0.3.0 using the `files` array. The panic is fixed, but the replacement still empties the file and reports `empty file`. Check the normalized text against the empty-text rule.
+- **Acceptance Criteria:**
+  - When normalized replacement text is empty, the request follows the documented empty-text rule before any write. Rejected edits leave the original bytes intact.
+  - When a valid delete empties a file, the CLI and MCP return a valid result without indexing a missing line. Dry runs and batches never panic during reporting.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `a_newline_is_not_a_text` tests `replace` and `replace_body` with empty text, dry runs, deletes that empty a file in a batch, and the next edit.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-032: Report behavior changes in semantic diffs
+
+- **ID:** BL-032
+- **Title:** Report behavior changes in semantic diffs
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Avoid false assurances about attributes and whitespace inside literals.
+- **Scope:**
+  - `src/diff.rs` in `squash`, `items` and `outside`, `src/review.rs`, `tests/tools.rs`.
+- **Reproduction:**
+  1. In a temporary Git repository, commit `#[cfg(test)]\nfn only_test() {}\n` in `foo.rs` and `def spaces():\n    return "a b"\n` in `foo.py`.
+  2. Remove the Rust attribute and put two spaces between a and b in the Python literal.
+  3. Compare `anchor diff foo.rs foo.py` with `anchor diff --text foo.rs foo.py`. Only the text diff shows both changes. The summary calls them whitespace, comments or order.
+- **Acceptance Criteria:**
+  - When an attribute or literal changes, the summary identifies the affected symbol or explicitly requests a text review. It never labels an unclassified change harmless.
+  - When ordinary formatting changes, the comparison preserves literal contents. Tests cover both fixtures and a formatting-only control.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `tests/review.rs` tests 18 changes of the behavior in Rust, Python, JavaScript, TypeScript, Go, and Ruby, and 6 changes of the format. Limit: a different sequence of symbols, and changed comments above a symbol, are still called harmless.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-033: Detect empty Python suites and new errors in broken files
+
+- **ID:** BL-033
+- **Title:** Detect empty Python suites and new errors in broken files
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Report new syntax problems even if a different error disappears.
+- **Scope:**
+  - `src/lang.rs` in `syntax_errors`, `src/ops.rs` in `syntax`, `tests/edit.rs`, tool descriptions and documentation.
+- **Reproduction:**
+  1. Delete the only `pass` from `def f():\n    pass\n` in `test.py`. Anchor accepts the edit and verify reports no errors. Compare with `python3 -m py_compile test.py`.
+  2. In a separate Rust file replace line 1 of `fn a() { let x = ; }\nfn b() {}\n` with `fn a() {}\nfn another() { let y = ; }`. Anchor accepts the new error because the count stays equal.
+- **Acceptance Criteria:**
+  - When the last statement is removed from a Python suite, the default edit rejects it. Verify reports the same problem in an existing file.
+  - When a new error replaces an old one elsewhere, the default edit fails. An unchanged error shifted by unrelated lines does not block an otherwise valid edit.
+  - When users opt into syntax errors, tests cover the override. Documentation states the limits of parser checks.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `a_python_block_must_have_code` and `a_new_error_does_not_take_the_place_of_an_old_one`. A manual check of 900 files of the Python standard library found no false error for empty blocks. An edit of a Python file of 100 KB takes about 3 ms more. Limit: if a large part of a file is one syntax error, a new error in this part is accepted while the number of errors stays equal.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-041: Keep file headers with their budgeted output
+
+- **ID:** BL-041
+- **Title:** Keep file headers with their budgeted output
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Prevent lines from appearing under another file's version.
+- **Scope:**
+  - `src/ops.rs` in `read` and `delta`, `src/render.rs`, `tests/tools.rs`.
+- **Reproduction:**
+  1. Create `a.txt` with `ok\n` and `a_longer_path.txt` with `xx\n`. Use these relative paths.
+  2. Run `anchor read a.txt a_longer_path.txt --budget 11`. The second line appears under the first file's header because the longer header does not fit.
+- **Acceptance Criteria:**
+  - When a required header cannot fit, its rows are omitted and the response gives a continuation target. Every returned row belongs to the visible file and version.
+  - When a budget cuts through a range, symbol or delta header, the response keeps the required context. Tests include compact output and repeated paths.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `each_line_is_below_its_own_file` tests each budget from 0 to 79 with repeated paths, ranges, symbols, and compact output. Deltas show all or nothing since BL-056.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-043: Protect unseen text on clipped lines
+
+- **ID:** BL-043
+- **Title:** Protect unseen text on clipped lines
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Prevent accidental loss of the hidden suffix of a long line.
+- **Scope:**
+  - `src/render.rs` in `clip`, `src/ops.rs`, `src/edit.rs`, `tests/tools.rs`, `tests/edit.rs`.
+- **Reproduction:**
+  1. Create one line with 1,100 characters and a distinctive final word. Read or search the line. The output stops at 1,000 characters and includes a full-line anchor.
+  2. Preview replacement using only the visible prefix and current version. Inspect how the proposed replacement treats the hidden suffix.
+- **Acceptance Criteria:**
+  - When a line is clipped, the response clearly identifies missing content and provides a way to retrieve it.
+  - When an edit would discard unseen text, it requires a complete read or explicit acknowledgment. Tests cover read, search, compact output, multibyte characters and a normal short line.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `hidden_text_is_not_lost` tests read, compact output, search, multibyte characters, ranges, symbols, and a line that is larger than the budget. The acknowledgment is the checksum of the anchor, so that it also works in the CLI. Difference: after a read with `since`, an edit of a long line needs the checksum too. Limit: `remove` does not check long lines.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-059: Validate renamed files with the destination grammar
+
+- **ID:** BL-059
+- **Title:** Validate renamed files with the destination grammar
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Check the syntax of the final content under its new extension.
+- **Scope:**
+  - `src/batch.rs` in `prepare` and `syntax`, `src/lang.rs`, `tests/files.rs`.
+- **Reproduction:**
+  1. Write `fn broken( {\n` to `old.txt`. Read its version and rename it to `new.rs` without enabling syntax errors.
+  2. Run `anchor_verify` on `new.rs`. The rename succeeded even though verify immediately reports a Rust syntax error.
+- **Acceptance Criteria:**
+  - When the destination grammar differs, validate the final bytes with that grammar before committing. Invalid results fail preview and commit, with the whole batch unchanged.
+  - When edits make the destination valid, the move succeeds and verify agrees. Cover plain text to Rust, JavaScript to TypeScript, TypeScript to TSX and the explicit syntax override.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `a_renamed_file_obeys_its_new_language` tests text to Rust and Python, JavaScript to TypeScript, TypeScript to TSX and to JavaScript, batches, dry runs, and the override.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
 ### BL-031: Distinguish undo from restoring a snapshot
 
 - **ID:** BL-031
@@ -191,7 +320,7 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - When control-flow ownership changes, automatic verification and editing reject the stale target or require an explicit fresh selection. Include opposite branches and different match arms.
   - When only unrelated lines move and branch identity remains clear, a unique target still relocates. Record ambiguous cases separately in the relocation tests.
 - **Approval:** The user approved this item on 2026-12-22.
-- **Result:** `tests/flow.rs` tests 16 cases in Rust, Go, TypeScript, JavaScript, Python, and Ruby in both directions, the same cases with unrelated new lines, and changed conditions. The benchmark relocates 99.6% in valid code, as before, and finds no wrong place. Limits: two branches with equal conditions, and two closures, are not different.
+- **Result:** `tests/flow.rs` tests 20 cases in Rust, Go, TypeScript, JavaScript, Python, Ruby, and Clojure in both directions, the same cases with unrelated new lines, and changed conditions. The benchmark relocates 99.6% in valid code, as before, and finds no wrong place. Limits: two branches with equal conditions, and two closures, are not different.
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 

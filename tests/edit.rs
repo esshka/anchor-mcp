@@ -261,11 +261,13 @@ fn incremental_parse_is_equal_to_a_full_parse() {
         .collect();
     for (i, name) in names.iter().enumerate() {
         let next = &names[(i + 5) % names.len()];
+        // The removal of an `impl` would remove most of the other names.
+        let delete = i % 3 == 0 && next.contains("::");
         let _ = b.edit(
             json!({"path": "a.rs", "version": format!("{:08x}", doc.version), "edits": [
             {"op": "insert_before", "at": name, "text": format!("// é {i}\nconst N{i}: u8 = 1;\n")},
-            {"op": if i % 3 == 0 { "delete" } else { "insert_after" }, "at": next,
-             "text": if i % 3 == 0 { "" } else { "\n// after" }}]}),
+            {"op": if delete { "delete" } else { "insert_after" }, "at": next,
+             "text": if delete { "" } else { "\n// after" }}]}),
         );
         doc = b.ws.load(&path).unwrap();
         let full = anchor_mcp::doc::Doc::new(doc.raw(), &path);

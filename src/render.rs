@@ -4,6 +4,7 @@ use similar::{Algorithm, DiffOp, capture_diff_slices};
 
 use crate::doc::Doc;
 
+/// A longer line is cut, if the caller did not ask for this line.
 const MAX_LINE: usize = 1000;
 // ponytail: 3 bytes for each token is a safe estimate for code, not a tokenizer.
 const BYTES_PER_TOKEN: usize = 3;
@@ -32,10 +33,18 @@ impl Out {
 
     /// Adds a line if it fits.
     pub fn line(&mut self, line: &str) -> bool {
-        let fits = self.text.len() + line.len() < self.max_bytes;
+        self.lines(&[line])
+    }
+
+    /// Adds all these lines, or none.
+    pub fn lines(&mut self, lines: &[&str]) -> bool {
+        let bytes: usize = lines.iter().map(|l| l.len() + 1).sum();
+        let fits = self.text.len() + bytes <= self.max_bytes;
         if fits {
-            self.text.push_str(line);
-            self.text.push('\n');
+            for line in lines {
+                self.text.push_str(line);
+                self.text.push('\n');
+            }
         }
         fits
     }
@@ -64,11 +73,25 @@ pub fn numbered(doc: &Doc, i: usize) -> String {
     format!("{}|{}", doc.anchor(i, i + 1), clip(doc.line(i)))
 }
 
+pub fn numbered_full(doc: &Doc, i: usize) -> String {
+    format!("{}|{}", doc.anchor(i, i + 1), doc.line(i))
+}
+
 pub fn clip(line: &str) -> String {
-    match line.char_indices().nth(MAX_LINE) {
-        Some((cut, _)) => format!("{}[+{} bytes not shown]", &line[..cut], line.len() - cut),
-        None => line.to_string(),
+    match hidden(line) {
+        "" => line.to_string(),
+        rest => format!(
+            "{}[+{} bytes not shown: read `path:line`]",
+            &line[..line.len() - rest.len()],
+            rest.len()
+        ),
     }
+}
+
+/// The part of a line that `clip` removes.
+pub fn hidden(line: &str) -> &str {
+    let cut = line.char_indices().nth(MAX_LINE);
+    cut.map_or("", |(i, _)| &line[i..])
 }
 
 /// Changed lines only. `-` lines have old numbers. All other lines have new anchors.
@@ -94,7 +117,7 @@ pub fn diff_lines(old: &Doc, new: &Doc, show_old: bool) -> Vec<String> {
         let sign = if same_size && !show_old { '~' } else { '+' };
         out.extend(n.map(|i| match show_old {
             true => format!("{sign}{}", numbered(new, i)),
-            false => format!("{sign}{}|{}", new.anchor(i, i + 1), new.line(i)),
+            false => format!("{sign}{}", numbered_full(new, i)),
         }));
     }
     out

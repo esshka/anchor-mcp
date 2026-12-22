@@ -7,6 +7,7 @@ use crate::clojure;
 use crate::doc::Doc;
 use crate::edit::Change;
 pub use crate::symbol::{Shared, Symbol};
+use crate::syntax::{SyntaxError, errors};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -18,12 +19,6 @@ pub enum Lang {
     Python,
     Ruby,
     Clojure,
-}
-
-pub struct SyntaxError {
-    pub line: usize,
-    pub column: usize,
-    pub what: String,
 }
 
 pub struct Parsed {
@@ -146,40 +141,11 @@ pub fn parse(lang: Lang, doc: &Doc, old: Option<&Tree>) -> Parsed {
         symbols: Vec::new(),
     };
     walk.members(tree.root_node(), &[]);
-    let mut errors = Vec::new();
-    syntax_errors(tree.root_node(), &doc.text, &mut errors);
+    let errors = errors(lang, doc, tree.root_node());
     Parsed {
         symbols: walk.symbols,
         errors,
         tree,
-    }
-}
-
-fn syntax_errors(node: Node, text: &str, out: &mut Vec<SyntaxError>) {
-    if !node.has_error() {
-        return;
-    }
-    if node.is_error() || node.is_missing() {
-        let p = node.start_position();
-        let what = if node.is_missing() {
-            format!("missing `{}`", node.kind())
-        } else {
-            let first = text[node.byte_range()].lines().next().unwrap_or("");
-            format!(
-                "unexpected `{}`",
-                first.chars().take(40).collect::<String>()
-            )
-        };
-        out.push(SyntaxError {
-            line: p.row + 1,
-            column: p.column + 1,
-            what,
-        });
-        return;
-    }
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        syntax_errors(child, text, out);
     }
 }
 
