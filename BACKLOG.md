@@ -9,17 +9,6 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 | ID | Title | Status | Priority | Type |
 | --- | --- | --- | --- | --- |
-| BL-001 | Write the project documents and the skeleton | `READY` | `P0` | `DOCS` |
-| BL-002 | Read lines with verified anchors | `READY` | `P0` | `FEAT` |
-| BL-003 | Find symbols with tree-sitter | `READY` | `P0` | `FEAT` |
-| BL-004 | Edit files with verified anchors | `READY` | `P0` | `FEAT` |
-| BL-005 | Relocate moved anchors | `READY` | `P0` | `FEAT` |
-| BL-006 | Search and verify with anchors | `READY` | `P1` | `FEAT` |
-| BL-007 | Limit output and return deltas | `READY` | `P1` | `FEAT` |
-| BL-008 | Show a semantic diff | `READY` | `P1` | `FEAT` |
-| BL-009 | Serve MCP and a CLI | `READY` | `P0` | `FEAT` |
-| BL-010 | Integrate with Codex | `READY` | `P1` | `DOCS` |
-| BL-011 | Measure against Hashline and TrueLine | `READY` | `P1` | `TEST` |
 | BL-012 | Run a shared daemon | `IDEA` | `P3` | `FEAT` |
 | BL-013 | Run a formatter after an edit | `IDEA` | `P3` | `FEAT` |
 | BL-014 | Add more languages | `IDEA` | `P2` | `FEAT` |
@@ -29,170 +18,6 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 | BL-018 | Select a license and publish | `IDEA` | `P2` | `CHORE` |
 
 ## Item Details
-
-### BL-001: Write the project documents and the skeleton
-
-- **ID:** BL-001
-- **Title:** Write the project documents and the skeleton
-- **Status:** `READY`
-- **Priority:** `P0`
-- **Type:** `DOCS`
-- **Goal:** Give agents and persons one source for the protocol and the plan.
-- **Scope:**
-  - `docs/`, `BACKLOG.md`, `CHANGELOG.md`, `Makefile`, `Cargo.toml`.
-- **Acceptance Criteria:**
-  - When a person runs `make check`, all checks pass.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-002: Read lines with verified anchors
-
-- **ID:** BL-002
-- **Title:** Read lines with verified anchors
-- **Status:** `READY`
-- **Priority:** `P0`
-- **Type:** `FEAT`
-- **Goal:** Let an agent read only the lines that it needs, with anchors for an edit.
-- **Scope:**
-  - `src/doc.rs`, `src/anchor.rs`, `src/store.rs`, `src/render.rs`.
-- **Acceptance Criteria:**
-  - When an agent reads a range, the server returns `line:tag|text`, the range checksum, and the file version.
-  - When a path is outside the roots, the server rejects it.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-003: Find symbols with tree-sitter
-
-- **ID:** BL-003
-- **Title:** Find symbols with tree-sitter
-- **Status:** `READY`
-- **Priority:** `P0`
-- **Type:** `FEAT`
-- **Goal:** Let an agent use names in place of line numbers.
-- **Scope:**
-  - `src/lang.rs`. Rust, Go, TypeScript, JavaScript, Python.
-- **Acceptance Criteria:**
-  - When an agent asks for an outline, the server returns signatures and line ranges for each language.
-  - When a symbol name matches two symbols, the server rejects it and lists the two.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-004: Edit files with verified anchors
-
-- **ID:** BL-004
-- **Title:** Edit files with verified anchors
-- **Status:** `READY`
-- **Priority:** `P0`
-- **Type:** `FEAT`
-- **Goal:** Change code without a repeat of the old text, and without damage to the file.
-- **Scope:**
-  - `src/edit.rs`, `src/store.rs`.
-- **Acceptance Criteria:**
-  - When one edit of a batch fails, the server writes nothing.
-  - When an edit adds a syntax error, the server rejects it.
-  - When a file has CRLF line ends or no last newline, the server keeps them.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-005: Relocate moved anchors
-
-- **ID:** BL-005
-- **Title:** Relocate moved anchors
-- **Status:** `READY`
-- **Priority:** `P0`
-- **Type:** `FEAT`
-- **Goal:** Let parallel agents continue to work after a different agent moves the code.
-- **Scope:**
-  - `src/locate.rs`.
-- **Acceptance Criteria:**
-  - When lines move and do not change, the server applies the edit at the new position.
-  - When the target changes or is ambiguous, the server rejects the edit.
-  - When the random test runs, no anchor goes to a wrong line.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-006: Search and verify with anchors
-
-- **ID:** BL-006
-- **Title:** Search and verify with anchors
-- **Status:** `READY`
-- **Priority:** `P1`
-- **Type:** `FEAT`
-- **Goal:** Go from a pattern to an edit without a read.
-- **Scope:**
-  - `src/ops.rs`.
-- **Acceptance Criteria:**
-  - When a pattern matches, the server returns anchors and the enclosing symbol.
-  - When an anchor moved, `anchor_verify` returns the new anchor.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-007: Limit output and return deltas
-
-- **ID:** BL-007
-- **Title:** Limit output and return deltas
-- **Status:** `READY`
-- **Priority:** `P1`
-- **Type:** `FEAT`
-- **Goal:** Do not send again what the agent has.
-- **Scope:**
-  - `src/ops.rs`, `src/render.rs`.
-- **Acceptance Criteria:**
-  - When the output is larger than the budget, the server lists the targets that did not fit.
-  - When an agent gives `since`, the server returns only the changed lines.
-  - When an agent gives `restore`, the server writes the old version back.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-008: Show a semantic diff
-
-- **ID:** BL-008
-- **Title:** Show a semantic diff
-- **Status:** `READY`
-- **Priority:** `P1`
-- **Type:** `FEAT`
-- **Goal:** Review a change by symbols, not by lines.
-- **Scope:**
-  - `src/diff.rs`.
-- **Acceptance Criteria:**
-  - When a symbol is added, removed, renamed, or changed, `anchor_diff` reports it.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-009: Serve MCP and a CLI
-
-- **ID:** BL-009
-- **Title:** Serve MCP and a CLI
-- **Status:** `READY`
-- **Priority:** `P0`
-- **Type:** `FEAT`
-- **Goal:** Use one core from agents and from a shell.
-- **Scope:**
-  - `src/mcp.rs`, `src/main.rs`.
-- **Acceptance Criteria:**
-  - When a client calls `tools/list`, the server returns six tools.
-  - When an agent runs `anchor edit` with JSON on stdin, the result is the same as in MCP.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-010: Integrate with Codex
-
-- **ID:** BL-010
-- **Title:** Integrate with Codex
-- **Status:** `READY`
-- **Priority:** `P1`
-- **Type:** `DOCS`
-- **Goal:** Let Codex use the server with one command.
-- **Scope:**
-  - `README.md`, `integrations/`.
-- **Acceptance Criteria:**
-  - When a user runs `codex mcp add`, `codex mcp list` shows the server.
-- **Approval:** The user approved the plan on 2026-12-22.
-
-### BL-011: Measure against Hashline and TrueLine
-
-- **ID:** BL-011
-- **Title:** Measure against Hashline and TrueLine
-- **Status:** `READY`
-- **Priority:** `P1`
-- **Type:** `TEST`
-- **Goal:** Know if the project obeys its goals.
-- **Scope:**
-  - `bench/`, `examples/bench.rs`.
-- **Acceptance Criteria:**
-  - When the benchmark runs, it reports latency, rebase results, and tokens for the same tasks in each tool.
-- **Approval:** The user approved the plan on 2026-12-22.
 
 ### BL-012: Run a shared daemon
 
@@ -286,6 +111,203 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - When a user runs `cargo install`, the binary is installed.
 
 ## Completed (Unreleased)
+
+### BL-001: Write the project documents and the skeleton
+
+- **ID:** BL-001
+- **Title:** Write the project documents and the skeleton
+- **Status:** `DONE`
+- **Priority:** `P0`
+- **Type:** `DOCS`
+- **Goal:** Give agents and persons one source for the protocol and the plan.
+- **Scope:**
+  - `docs/`, `BACKLOG.md`, `CHANGELOG.md`, `Makefile`, `Cargo.toml`.
+- **Acceptance Criteria:**
+  - When a person runs `make check`, all checks pass.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** `make check` passes. Differences from the first plan: `docs/RESEARCH.md` sections 2 and 4.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-002: Read lines with verified anchors
+
+- **ID:** BL-002
+- **Title:** Read lines with verified anchors
+- **Status:** `DONE`
+- **Priority:** `P0`
+- **Type:** `FEAT`
+- **Goal:** Let an agent read only the lines that it needs, with anchors for an edit.
+- **Scope:**
+  - `src/doc.rs`, `src/anchor.rs`, `src/store.rs`, `src/render.rs`.
+- **Acceptance Criteria:**
+  - When an agent reads a range, the server returns `line:tag|text`, the range checksum, and the file version.
+  - When a path is outside the roots, the server rejects it.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Tests: `parses_anchors_and_targets`, `splits_lines_and_ignores_line_endings_in_hashes`, `paths_outside_the_roots_are_rejected`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-003: Find symbols with tree-sitter
+
+- **ID:** BL-003
+- **Title:** Find symbols with tree-sitter
+- **Status:** `DONE`
+- **Priority:** `P0`
+- **Type:** `FEAT`
+- **Goal:** Let an agent use names in place of line numbers.
+- **Scope:**
+  - `src/lang.rs`. Rust, Go, TypeScript, JavaScript, Python.
+- **Acceptance Criteria:**
+  - When an agent asks for an outline, the server returns signatures and line ranges for each language.
+  - When a symbol name matches two symbols, the server rejects it and lists the two.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Tests: `outline_of_each_language`, `an_ambiguous_symbol_lists_the_candidates`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-004: Edit files with verified anchors
+
+- **ID:** BL-004
+- **Title:** Edit files with verified anchors
+- **Status:** `DONE`
+- **Priority:** `P0`
+- **Type:** `FEAT`
+- **Goal:** Change code without a repeat of the old text, and without damage to the file.
+- **Scope:**
+  - `src/edit.rs`, `src/store.rs`.
+- **Acceptance Criteria:**
+  - When one edit of a batch fails, the server writes nothing.
+  - When an edit adds a syntax error, the server rejects it.
+  - When a file has CRLF line ends or no last newline, the server keeps them.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Tests: `one_bad_edit_rejects_all`, `syntax_check`, `keeps_line_endings_and_the_missing_last_newline`, `parallel_edits_do_not_lose_work`, `incremental_parse_is_equal_to_a_full_parse`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-005: Relocate moved anchors
+
+- **ID:** BL-005
+- **Title:** Relocate moved anchors
+- **Status:** `DONE`
+- **Priority:** `P0`
+- **Type:** `FEAT`
+- **Goal:** Let parallel agents continue to work after a different agent moves the code.
+- **Scope:**
+  - `src/locate.rs`.
+- **Acceptance Criteria:**
+  - When lines move and do not change, the server applies the edit at the new position.
+  - When the target changes or is ambiguous, the server rejects the edit.
+  - When the random test runs, no anchor goes to a wrong line.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Tests: all of `tests/rebase.rs`. The first version accepted context on one side and gave wrong positions. Now the two sides must agree.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-006: Search and verify with anchors
+
+- **ID:** BL-006
+- **Title:** Search and verify with anchors
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `FEAT`
+- **Goal:** Go from a pattern to an edit without a read.
+- **Scope:**
+  - `src/ops.rs`.
+- **Acceptance Criteria:**
+  - When a pattern matches, the server returns anchors and the enclosing symbol.
+  - When an anchor moved, `anchor_verify` returns the new anchor.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Tests: `search_gives_anchors_for_an_edit`, `verify_reports_each_state`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-007: Limit output and return deltas
+
+- **ID:** BL-007
+- **Title:** Limit output and return deltas
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `FEAT`
+- **Goal:** Do not send again what the agent has.
+- **Scope:**
+  - `src/ops.rs`, `src/render.rs`.
+- **Acceptance Criteria:**
+  - When the output is larger than the budget, the server lists the targets that did not fit.
+  - When an agent gives `since`, the server returns only the changed lines.
+  - When an agent gives `restore`, the server writes the old version back.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Tests: `budget_gives_targets_to_continue`, `delta_shows_only_changes`, `dry_run_and_restore`. Limit: `since` and `restore` need the MCP server.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-008: Show a semantic diff
+
+- **ID:** BL-008
+- **Title:** Show a semantic diff
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `FEAT`
+- **Goal:** Review a change by symbols, not by lines.
+- **Scope:**
+  - `src/diff.rs`.
+- **Acceptance Criteria:**
+  - When a symbol is added, removed, renamed, or changed, `anchor_diff` reports it.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Test: `semantic_diff_against_git`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-009: Serve MCP and a CLI
+
+- **ID:** BL-009
+- **Title:** Serve MCP and a CLI
+- **Status:** `DONE`
+- **Priority:** `P0`
+- **Type:** `FEAT`
+- **Goal:** Use one core from agents and from a shell.
+- **Scope:**
+  - `src/mcp.rs`, `src/main.rs`.
+- **Acceptance Criteria:**
+  - When a client calls `tools/list`, the server returns six tools.
+  - When an agent runs `anchor edit` with JSON on stdin, the result is the same as in MCP.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Tests: `mcp_session_over_stdio`, `cli_reads_and_edits`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-010: Integrate with Codex
+
+- **ID:** BL-010
+- **Title:** Integrate with Codex
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `DOCS`
+- **Goal:** Let Codex use the server with one command.
+- **Scope:**
+  - `README.md`, `integrations/`.
+- **Acceptance Criteria:**
+  - When a user runs `codex mcp add`, `codex mcp list` shows the server.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** Manual check: `codex mcp add` and `codex mcp list` with Codex 0.179.0 in a temporary `CODEX_HOME`. The user configuration did not change. A session with a model is `BL-016`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-011: Measure against Hashline and TrueLine
+
+- **ID:** BL-011
+- **Title:** Measure against Hashline and TrueLine
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `TEST`
+- **Goal:** Know if the project obeys its goals.
+- **Scope:**
+  - `bench/`, `examples/bench.rs`.
+- **Acceptance Criteria:**
+  - When the benchmark runs, it reports latency, rebase results, and tokens for the same tasks in each tool.
+- **Approval:** The user approved the plan on 2026-12-22.
+- **Result:** `bench/RESULTS.md`. All final files were correct in each tool.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
 
 ## Archive Index
 
