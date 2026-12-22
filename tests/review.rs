@@ -179,3 +179,47 @@ fn a_change_of_the_format_is_harmless() {
         assert!(out.contains(HARMLESS), "{file}: {out}");
     }
 }
+
+#[test]
+fn a_new_file_shows_its_text() {
+    let b = Bed::new(&[("old.txt", "1\n")]);
+    let sh = |script: &str| {
+        let done = Command::new("sh")
+            .args(["-c", script])
+            .current_dir(b.dir.path())
+            .status()
+            .unwrap();
+        assert!(done.success());
+    };
+    sh(
+        "git init -q && git add . && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm x",
+    );
+    b.write("extra.txt", "visible new text\n");
+    b.write("added.rs", "fn f() {\n    1\n}\n");
+    b.write("empty.txt", "");
+    b.write("big.txt", &"line\n".repeat(5000));
+    sh("git add added.rs");
+    let run = |p: serde_json::Value| review::diff(&b.ws, &from(p)).unwrap();
+    for file in ["extra.txt", "added.rs", "empty.txt"] {
+        let one = run(json!({"paths": [file], "text": true}));
+        let all = run(json!({"text": true, "budget": 1_000_000}));
+        assert!(all.contains(&one), "{one}\n{all}");
+        assert!(one.lines().next().unwrap().ends_with("(new file)"), "{one}");
+        let rows: String = one
+            .lines()
+            .skip(1)
+            .map(|l| format!("{}\n", l.split_once('|').unwrap().1))
+            .collect();
+        assert_eq!(rows, b.text(file));
+    }
+    let at = run(json!({"paths": ["extra.txt"], "text": true}));
+    let at = at.lines().nth(1).unwrap().split('|').next().unwrap();
+    assert_eq!(at[1..], b.at("extra.txt", 1));
+    let big = run(json!({"paths": ["big.txt"], "text": true, "budget": 200}));
+    assert!(
+        big.len() <= 600 && big.contains("omitted (budget)"),
+        "{big}"
+    );
+    let symbols = run(json!({"paths": ["added.rs"]}));
+    assert!(symbols.contains("1-3 fn f()") && !symbols.contains("+1"));
+}

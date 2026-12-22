@@ -15,7 +15,7 @@ use crate::doc::Doc;
 use crate::edit::{Change, Edit, Op, Proof, apply, plan};
 use crate::lang::Lang;
 use crate::ops::{Answer, proof, title};
-use crate::render::diff_lines;
+use crate::render::{Block, Out, diff_lines};
 use crate::store::{Workspace, readable};
 use crate::syntax;
 
@@ -106,6 +106,7 @@ pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
     if sorted.len() < all.len() {
         return Err("a path is in `files` two times: put all its changes in one entry".into());
     }
+    no_file_in_file(ws, p, &paths)?;
     let locks = sorted.into_iter().map(|f| ws.lock(f));
     let _locks: Vec<File> = locks.collect::<Result<_, _>>()?;
 
@@ -115,19 +116,30 @@ pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
         let made = prepare(ws, path, to, file, p.allow_syntax_errors);
         match made.and_then(checked) {
             Ok(r) => ready.push(r),
-            Err(e) => problems.push(format!("{name}: {e}")),
+            Err(e) => problems.push(block(&name, format!("{name}: {e}"))),
         }
     }
     if !problems.is_empty() {
-        let list = problems.join("\n");
-        return Err(format!("REJECTED: nothing written, in all files\n{list}"));
+        let first = &mut problems[0].rows;
+        first.insert(0, "REJECTED: nothing written, in all files".into());
+        return Err(Out::blocks(None, &problems)?);
     }
     if p.dry_run {
-        let all = ready.iter().map(|r| preview(ws, r));
-        return Ok(all.collect::<Vec<_>>().join("\n"));
+        let all = ready
+            .iter()
+            .map(|r| block(&ws.show(&r.path), preview(ws, r)));
+        return Out::blocks(None, &all.collect::<Vec<_>>());
     }
     write_all(ws, &ready)?;
     for (r, file) in ready.iter().zip(&p.files) {
+        match &r.action {
+            Action::Nothing => {}
+            Action::Write { new, .. } | Action::Create { new, .. } => ws.remember(&r.path, new),
+            Action::Remove { old } => ws.remember(&r.path, old),
+            Action::Move { to, new, .. } => {
+                ws.remember(to, &Arc::new(Doc::new(new.raw(), to)));
+            }
+        }
         if let Some(known) = &r.known {
             ws.remember_view(&r.path, known);
         }
@@ -138,6 +150,37 @@ pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
     }
     let all = ready.into_iter().map(|r| r.report);
     Ok(all.collect::<Vec<_>>().join("\n"))
+}
+
+fn block(name: &str, text: String) -> Block {
+    Block {
+        rows: text.lines().map(str::to_string).collect(),
+        part: format!("{name} (part)"),
+        all: name.to_string(),
+    }
+}
+
+/// A new path cannot be a file if a different new path is below it.
+fn no_file_in_file(
+    ws: &Workspace,
+    p: &EditParams,
+    paths: &[(PathBuf, Option<PathBuf>)],
+) -> Result<(), String> {
+    let new = paths.iter().zip(&p.files).filter_map(|((from, to), f)| {
+        let makes = f.create.is_some() || f.restore.is_some() && !from.exists();
+        to.as_ref().or(makes.then_some(from))
+    });
+    let new: Vec<&PathBuf> = new.collect();
+    for file in &new {
+        if let Some(below) = new.iter().find(|n| *n != file && n.starts_with(file)) {
+            return Err(format!(
+                "REJECTED: nothing written, in all files\n{}: cannot be a file, because {} is below it",
+                ws.show(file),
+                ws.show(below)
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn checked(r: Ready) -> Result<Ready, String> {
@@ -420,7 +463,7 @@ pub fn unseen(proof: &Proof, cur: &Doc) -> String {
         }
     }
     if names.is_empty() {
-        return String::new();
+        return "\nchanged after your version: only empty lines or line endings. Read this with `since` to get the current version".into();
     }
     let more = match names.len().saturating_sub(MAX_UNSEEN) {
         0 => String::new(),

@@ -13,7 +13,7 @@ use crate::diff::semantic;
 use crate::doc::Doc;
 use crate::lang::Lang;
 use crate::ops::{Answer, title};
-use crate::render::{Out, diff_lines, numbered};
+use crate::render::{Block, Out, content_bytes, diff_lines, numbered};
 use crate::store::Workspace;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -93,16 +93,17 @@ fn files(ws: &Workspace, paths: &[String], glob: Option<&str>) -> Result<Vec<Pat
 }
 
 pub fn outline(ws: &Workspace, p: &OutlineParams) -> Answer {
-    let mut out = Out::new(p.budget);
+    let mut found = Vec::new();
     let named: Vec<PathBuf> = p.paths.iter().filter_map(|x| ws.resolve(x).ok()).collect();
     let explicit = |f: &Path| named.iter().any(|r| r == f);
-    let mut full = false;
+    let mut space = content_bytes(p.budget);
     for file in files(ws, &p.paths, None)? {
         if Lang::from_path(&file).is_none() && !explicit(&file) {
             continue;
         }
-        if full {
-            out.omit(ws.show(&file));
+        let all = ws.show(&file);
+        if space == 0 {
+            found.push(block(all.clone(), all, Vec::new(), &mut space));
             continue;
         }
         let doc = match ws.load(&file) {
@@ -110,13 +111,18 @@ pub fn outline(ws: &Workspace, p: &OutlineParams) -> Answer {
             Err(e) if explicit(&file) => return Err(e),
             Err(_) => continue,
         };
-        let lines = outline_file(ws, &file, &doc, p.map);
-        if !lines.iter().all(|l| out.line(l)) {
-            full = true;
-            out.omit(format!("{} (part)", ws.show(&file)));
-        }
+        let rows = outline_file(ws, &file, &doc, p.map);
+        found.push(block(all.clone(), all, rows, &mut space));
     }
-    Ok(out.finish())
+    Out::blocks(p.budget, &found)
+}
+
+/// `space` counts down to 0, so that the caller can stop to make rows that do not fit.
+fn block(name: String, all: String, rows: Vec<String>, space: &mut usize) -> Block {
+    let bytes: usize = rows.iter().map(|r| r.len() + 1).sum();
+    *space = space.saturating_sub(bytes);
+    let part = format!("{name} (part)");
+    Block { rows, part, all }
 }
 
 fn outline_file(ws: &Workspace, file: &Path, doc: &Doc, map: bool) -> Vec<String> {
@@ -157,8 +163,8 @@ pub fn search(ws: &Workspace, p: &SearchParams) -> Answer {
     } else {
         &p.paths[..]
     };
-    let mut out = Out::new(p.budget);
-    let (mut hits, mut full) = (0, false);
+    let mut blocks = Vec::new();
+    let mut space = content_bytes(p.budget);
     for file in files(ws, paths, p.glob.as_deref())? {
         // Read first: a file without a match must not push snapshots out of the cache.
         let quick = std::fs::read_to_string(&file).is_ok_and(|t| t.lines().any(|l| re.is_match(l)));
@@ -169,21 +175,20 @@ pub fn search(ws: &Workspace, p: &SearchParams) -> Answer {
         let found: Vec<usize> = (0..doc.lines.len())
             .filter(|i| re.is_match(doc.line(*i)))
             .collect();
-        hits += found.len();
-        if full {
-            out.omit(format!("{} ({} matches)", ws.show(&file), found.len()));
+        if found.is_empty() {
             continue;
         }
-        let rows = search_file(ws, &file, &doc, &found, p.context);
-        if !rows.iter().all(|r| out.line(r)) {
-            full = true;
-            out.omit(format!("{} (part)", ws.show(&file)));
-        }
+        let rows = match space {
+            0 => Vec::new(),
+            _ => search_file(ws, &file, &doc, &found, p.context),
+        };
+        let all = format!("{} ({} matches)", ws.show(&file), found.len());
+        blocks.push(block(ws.show(&file), all, rows, &mut space));
     }
-    if hits == 0 {
+    if blocks.is_empty() {
         return Ok("no matches".into());
     }
-    Ok(out.finish())
+    Out::blocks(p.budget, &blocks)
 }
 
 fn search_file(
@@ -262,25 +267,23 @@ pub fn diff(ws: &Workspace, p: &DiffParams) -> Answer {
         let real = p.paths.iter().map(|x| ws.resolve_deleted(x));
         real.collect::<Result<_, _>>()?
     };
-    let mut out = Out::new(p.budget);
-    let mut full = false;
+    let mut blocks = Vec::new();
+    let mut space = content_bytes(p.budget);
     for file in &files {
-        if full {
-            out.omit(ws.show(file));
-            continue;
-        }
-        let rows = diff_file(ws, file, base, p.text)?;
-        if !rows.iter().all(|r| out.line(r)) {
-            full = true;
-            out.omit(format!("{} (part)", ws.show(file)));
-        }
+        let name = ws.show(file);
+        let rows = match space {
+            0 => Vec::new(),
+            _ => match diff_file(ws, file, base, p.text)? {
+                rows if rows.is_empty() => continue,
+                rows => rows,
+            },
+        };
+        blocks.push(block(name.clone(), name, rows, &mut space));
     }
-    let text = out.finish();
-    Ok(if text.is_empty() {
-        format!("no changes against {base}")
-    } else {
-        text
-    })
+    if blocks.is_empty() {
+        return Ok(format!("no changes against {base}"));
+    }
+    Out::blocks(p.budget, &blocks)
 }
 
 /// The files on the disk are read only if no part of the path is a symbolic link. Git does
@@ -317,6 +320,11 @@ fn diff_file(ws: &Workspace, file: &Path, base: &str, text: bool) -> Result<Vec<
     };
     let head = title(ws, file, &new);
     let Some(old) = old else {
+        if text {
+            let head = format!("{head} {} lines (new file)", new.lines.len());
+            let added = (0..new.lines.len()).map(|i| format!("+{}", numbered(&new, i)));
+            return Ok(std::iter::once(head).chain(added).collect());
+        }
         let mut rows = outline_file(ws, file, &new, false);
         rows[0].push_str(" (new file)");
         return Ok(rows);

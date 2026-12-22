@@ -121,6 +121,7 @@ Nothing was written, so the file is safe. Read the reason:
 ## Files that changed
 
 - To see what changed since your last output: `anchor_read` with `since: "<your version>"`. It returns only the changed lines, not the file. If the answer says `incomplete`, you have not seen the changes: repeat the call with the `budget` that it gives.
+- An answer with `(budget)` is not complete. Send the targets after `omitted (budget):` in the next call.
 - To check old anchors: `anchor_verify`.
 - To undo your last edit: `anchor_edit` with the current `version` and `restore: "<was version>"`. It works while the server runs. To undo more edits, go back one edit in each call. If others changed the file after your edit, it is rejected, because it would remove their work: correct your code with `edits`.
 

@@ -1,17 +1,16 @@
 use std::ops::Range;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
-use regex::Regex;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::anchor::{Anchor, Place, Pos, parse_anchor};
-use crate::clojure;
 use crate::doc::Doc;
 use crate::flow::steps;
 use crate::lang::{Lang, Parsed, Splice, Symbol};
 use crate::locate::{aligned, only, relocate};
-use crate::render::hidden;
+use crate::render::{hidden, numbered};
+use crate::substitute::substitute;
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -274,7 +273,7 @@ fn symbol<'a>(
 
 pub struct Change {
     pub splice: Splice,
-    insert: bool,
+    pub insert: bool,
     /// Index in the request.
     pub index: usize,
     pub op: Op,
@@ -303,16 +302,11 @@ pub fn plan(cur: &Doc, proof: &Proof, edits: &[Edit]) -> Result<Vec<Change>, Str
         });
         match made {
             Ok(c) => changes.extend(c),
-            Err(e) => problems.push(format!(
-                "edit {} at `{}`: {e}{}",
-                index + 1,
-                edit.at,
-                nearby(cur, proof, &edit.at)
-            )),
+            Err(e) => problems.push((index, format!("edit {} at `{}`: {e}", index + 1, edit.at))),
         }
     }
     if !problems.is_empty() {
-        return Err(problems.join("\n"));
+        return Err(rejection(cur, proof, edits, &problems));
     }
     changes.sort_by_key(|c| (c.splice.span.start, !c.insert, c.index));
     for w in changes.windows(2) {
@@ -326,28 +320,63 @@ pub fn plan(cur: &Doc, proof: &Proof, edits: &[Edit]) -> Result<Vec<Change>, Str
             ));
         }
     }
+    join_last_line(cur, &mut changes);
     Ok(changes)
 }
 
+/// An insert after a last line without a line end starts with one. It is not necessary if an
+/// earlier change removed that line.
+fn join_last_line(cur: &Doc, changes: &mut [Change]) {
+    let (end, eol) = (cur.text.len(), cur.eol());
+    if cur.text.is_empty() || cur.text.ends_with('\n') {
+        return;
+    }
+    for i in 0..changes.len() {
+        let c = &changes[i];
+        if c.op != Op::InsertAfter || c.splice.span.start != end {
+            continue;
+        }
+        let (before, _) = apply(cur, &changes[..i]);
+        if before.is_empty() || before.ends_with('\n') {
+            let text = changes[i].splice.text.strip_prefix(eol);
+            changes[i].splice.text = text.unwrap_or_default().to_string();
+        }
+    }
+}
+
+const MAX_NEARBY: usize = 5;
+
+/// All reasons first: the lines around the anchors can be too long for the answer.
+fn rejection(cur: &Doc, proof: &Proof, edits: &[Edit], problems: &[(usize, String)]) -> String {
+    let mut out: Vec<String> = problems.iter().map(|(_, e)| e.clone()).collect();
+    let mut shown = Vec::new();
+    for (index, _) in problems.iter().take(MAX_NEARBY) {
+        let lines = nearby(cur, &edits[*index].at);
+        if problems.len() > 1 && !lines.is_empty() {
+            shown.push(format!("near edit {}:", index + 1));
+        }
+        shown.extend(lines);
+    }
+    // Only a caller with the current version knows the other lines of the file too.
+    if matches!(proof, Proof::Current) && !shown.is_empty() {
+        out.push(format!("(current version {:08x})", cur.version));
+    }
+    out.extend(shown);
+    out.join("\n")
+}
+
 /// The current lines at a rejected line anchor, so that the agent does not need a read.
-fn nearby(cur: &Doc, proof: &Proof, at: &str) -> String {
+fn nearby(cur: &Doc, at: &str) -> Vec<String> {
     let Ok(Anchor {
         place: Place::Lines(a, b),
         ..
     }) = parse_anchor(at)
     else {
-        return String::new();
+        return Vec::new();
     };
     let start = a.line.saturating_sub(3).min(cur.lines.len());
     let end = (b.line + 2).min(start + 12).min(cur.lines.len());
-    let shown: String = (start..end)
-        .map(|i| format!("\n{}|{}", cur.anchor(i, i + 1), cur.line(i)))
-        .collect();
-    // Only a caller with the current version knows the other lines of the file too.
-    match proof {
-        Proof::Current => format!("{shown}\n(current version {:08x})", cur.version),
-        _ => shown,
-    }
+    (start..end).map(|i| numbered(cur, i)).collect()
 }
 
 fn change(
@@ -439,101 +468,6 @@ fn no_hidden_text(cur: &Doc, edit: &Edit, change: &Change) -> Result<(), String>
         }
     }
     Ok(())
-}
-
-/// One change for each time that `find` occurs. A part of a longer name is not a match.
-fn substitute(cur: &Doc, edit: &Edit, at: &Found, index: usize) -> Result<Vec<Change>, String> {
-    let eol = cur.eol();
-    let lines = |t: &str| t.replace("\r\n", "\n").replace('\n', eol);
-    let find = edit.find.as_deref().filter(|f| !f.is_empty());
-    let find = lines(find.ok_or("`substitute` needs `find`")?);
-    let text = lines(edit.text.as_deref().ok_or("`substitute` needs `text`")?);
-    let mut scope = match (cur.lines.get(at.start), at.end.checked_sub(1)) {
-        (Some(first), Some(last)) => first.start..cur.lines[last].end,
-        _ => 0..0,
-    };
-    if let Some(s) = at.symbol {
-        // Other code can be on its first and last line.
-        if cur.line_at(s.node.start) == s.start {
-            scope.start = s.node.start;
-        }
-        scope.end = scope.end.min(s.node.end);
-    }
-    let first = find
-        .chars()
-        .next()
-        .is_some_and(|c| starts_name(c, cur.lang));
-    let last = continues_name(
-        &find[find.char_indices().next_back().map_or(0, |(i, _)| i)..],
-        cur.lang,
-    );
-    let mut spans: Vec<Range<usize>> = cur.text[scope.clone()]
-        .match_indices(&find)
-        .map(|(i, _)| scope.start + i..scope.start + i + find.len())
-        .filter(|s| {
-            let before = cur.text[..s.start].chars().next_back();
-            !(first && before.is_some_and(|c| starts_name(c, cur.lang)))
-        })
-        .filter(|s| !(last && continues_name(&cur.text[s.end..], cur.lang)))
-        .collect();
-    if let Some(shared) = at.symbol.and_then(|s| s.shared.as_ref()) {
-        let is_in = |parts: &[Range<usize>], s: &Range<usize>| {
-            parts.iter().any(|p| p.start <= s.start && s.end <= p.end)
-        };
-        let found = !spans.is_empty();
-        spans.retain(|s| !is_in(&shared.others, s));
-        if found && (spans.is_empty() || !spans.iter().all(|s| is_in(&shared.own, s))) {
-            return Err(
-                "`find` also belongs to a different name in this declaration: use a line anchor"
-                    .into(),
-            );
-        }
-    }
-    let changes: Vec<Change> = spans
-        .into_iter()
-        .map(|span| Change {
-            splice: Splice {
-                span,
-                text: text.clone(),
-            },
-            insert: false,
-            index,
-            op: edit.op,
-            moved: at.moved_from.map(|old| (old, at.start + 1)),
-        })
-        .collect();
-    if changes.is_empty() {
-        return Err("`find` does not occur there as a whole word".into());
-    }
-    Ok(changes)
-}
-
-/// `\w` also has the marks and joiners that a name can have after its first letter.
-fn in_name(c: char) -> bool {
-    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w").expect("a valid pattern"));
-    c.is_alphanumeric() || c == '_' || !c.is_ascii() && WORD.is_match(c.encode_utf8(&mut [0; 4]))
-}
-
-fn is_script(lang: Option<Lang>) -> bool {
-    matches!(lang, Some(Lang::Js | Lang::Ts | Lang::Tsx))
-}
-
-/// True if this character before a word makes it a different name: `$foo`, `#foo`, `@foo`.
-fn starts_name(c: char, lang: Option<Lang>) -> bool {
-    in_name(c)
-        || is_script(lang) && matches!(c, '$' | '#')
-        || lang == Some(Lang::Ruby) && matches!(c, '$' | '@')
-        || lang == Some(Lang::Clojure) && clojure::is_word(c)
-}
-
-/// True if this text after a word makes it a different name: `foo$bar`, or in Ruby `foo!`.
-fn continues_name(rest: &str, lang: Option<Lang>) -> bool {
-    let mut chars = rest.chars();
-    let Some(c) = chars.next() else { return false };
-    in_name(c)
-        || is_script(lang) && c == '$'
-        || lang == Some(Lang::Clojure) && clojure::is_word_after(c)
-        || lang == Some(Lang::Ruby) && (c == '?' || c == '!' && chars.next() != Some('='))
 }
 
 /// Symbol edits replace full lines, so no other code can be on them.

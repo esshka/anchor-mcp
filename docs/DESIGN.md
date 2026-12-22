@@ -37,6 +37,7 @@ If there is no proof, the server rejects the edit and writes nothing.
 **What a version covers.** A version says that the caller knows the full file. After others changed a file, an edit or a check must not give the caller a version that covers these changes:
 
 - After an edit from an old version, the server returns the version of a text that is not on the disk: the old version plus the edits of the caller. It is a snapshot as all others. An edit in code that others changed is then stale, also if the caller ignores the note `changed after your version`.
+- The note is there too if others changed only empty lines or line endings, because the version is then different.
 - `anchor_verify`, a dry run, and an error do not show the current version to a caller with an old one.
 - An edit with a checksum only returns no version.
 - `anchor_read` with `since` shows the difference and gives the current version. It does not cut long lines. If the difference is larger than the budget, the answer is `incomplete`: it shows no lines, keeps the old version, and gives the budget that is sufficient.
@@ -108,7 +109,7 @@ Sequence: lock all files in path order, then for each file: load, find anchors, 
 
 | Field | Rule |
 | --- | --- |
-| `create` | The path must not exist. Missing directories are made. A new syntax error rejects it |
+| `create` | The path must not exist, and no other new path of the call can be below it. Missing directories are made. A new syntax error rejects it |
 | `rename_to` | Needs the current version. The new path must not exist. `edits` of the entry apply first. The permissions stay. If the new name has a different language, all the text must be correct in it |
 | `remove` | Needs the current version. The snapshot stays, so `restore` can write the file again |
 
@@ -119,6 +120,8 @@ If the file does not exist, no `version` is necessary, and each version that was
 A text that was never on the disk (section 3) cannot be restored.
 
 **Dry run.** `dry_run` does all steps except the write, and returns the diff.
+
+**Size of a preview and an error.** Both obey the default budget of 8000 tokens. An error gives the reason of each edit first, and then the current lines at the first 5 rejected anchors. To see a preview that was cut, send its files in separate calls.
 
 ## 6. Output
 
@@ -138,7 +141,8 @@ src/auth.rs @5b1f09aa
 | `full` | `anchor_read` with a path only |
 | `delta` | `anchor_read` with `since: "<version>"`: only the changed lines |
 
-`budget` is the maximum output in tokens. The server estimates 3 bytes for each token, which is higher than the usual count for code. It stops at a full line and lists the targets that did not fit, in a form that the agent can send again. A header and its first line go together, so a line is never below the title of a different file. If one long line is larger than the budget, the answer gives the budget that it needs.
+`budget` is the maximum output in tokens, 8000 if the call does not give it. It is an estimate: the server does not count tokens, it takes 3 bytes for each one, which is higher than the usual count for code. The full answer obeys it: titles, code, errors, and the list of omitted targets. An answer can always have 300 bytes, so that a tiny budget still says what is missing.
+The server stops at a full line and lists the targets that did not fit, in a form that the agent can send again. If the list is too long, it gives the number of the others. An answer with the text `(budget)` is not complete. A header and its first line go together, so a line is never below the title of a different file. If one long line is larger than the budget, the answer gives the budget that it needs.
 
 ## 7. Tools
 

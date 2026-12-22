@@ -161,7 +161,12 @@ fn each_tool_obeys_the_rules() {
     assert!(map.contains("a.py") && !map.contains("b.py"), "{map}");
     let diff = review::diff(&b.ws, &from(json!({"text": true}))).unwrap();
     assert!(
-        diff.contains("env.txt") && !diff.contains("KEY=changed") && !diff.contains("b.py"),
+        diff.contains("+1:") && diff.contains("KEY=2") && !diff.contains("KEY=changed"),
+        "{diff}"
+    );
+    // The rules in the settings file have the name `b.py`, but its text must not be there.
+    assert!(
+        !diff.contains("KEY = 4") && !diff.contains("b.py @"),
         "{diff}"
     );
 }

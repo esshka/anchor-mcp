@@ -200,7 +200,9 @@ impl Workspace {
         String::from_utf8(bytes).map_err(|_| format!("{name}: not UTF-8"))
     }
 
-    fn remember(&self, path: &Path, doc: &Arc<Doc>) {
+    /// Keeps a text that is or was on the disk. After a write, call this only when the writes of
+    /// all files are done: a text that an undo removed must not come back.
+    pub fn remember(&self, path: &Path, doc: &Arc<Doc>) {
         self.keep(path, doc, true);
     }
 
@@ -322,7 +324,6 @@ impl Workspace {
         let tmp = self.staged(path, new, Some(mode))?;
         self.still(path, old)?;
         tmp.persist(path).map_err(|e| fail(e.error))?;
-        self.remember(path, new);
         Ok(())
     }
 
@@ -338,19 +339,16 @@ impl Workspace {
             let tmp = self.staged(path, doc, mode)?;
             tmp.persist_noclobber(path).map_err(|e| fail(e.error))?;
             Ok(())
-        })?;
-        self.remember(path, doc);
-        Ok(())
+        })
     }
 
-    /// Removes the file, if it still has this content. The snapshot stays, for `restore`.
+    /// Removes the file, if it still has this content. For `restore`, remember it.
     pub fn remove(&self, path: &Path, doc: &Arc<Doc>) -> Result<(), String> {
         let fail = |e: std::io::Error| format!("{}: {e}", self.show(path));
         self.still(path, doc)?;
         let mode = fs::metadata(path).map_err(fail)?.permissions();
         fs::remove_file(path).map_err(fail)?;
         lock(&self.modes).insert(path.to_path_buf(), mode);
-        self.remember(path, doc);
         Ok(())
     }
 
@@ -364,9 +362,7 @@ impl Workspace {
         with_directories(to, || match only_case {
             true => fs::rename(from, to).map_err(fail),
             false => move_to_free(from, to).map_err(fail),
-        })?;
-        self.remember(to, &Arc::new(Doc::new(doc.raw(), to)));
-        Ok(())
+        })
     }
 }
 

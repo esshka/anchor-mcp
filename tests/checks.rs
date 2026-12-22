@@ -326,7 +326,8 @@ fn hidden_text_is_not_lost() {
     assert!(out.contains("a.txt:2-3"), "{out}");
     let p =
         |n: usize| ops::read(&b.ws, &from(json!({"targets": ["a.txt:2-3"], "budget": n}))).unwrap();
-    assert!(p(need).contains(&"x".repeat(40_000)) && !p(need - 1).contains("xx"));
+    // The budget has space for the list of the rest, at most 300 tokens.
+    assert!(p(need).contains(&"x".repeat(40_000)) && !p(need - 301).contains("xx"));
     // A normal line needs no checksum.
     edit(&b, "a.txt", json!({"op": "delete", "at": b.at("a.txt", 1)})).unwrap();
 }

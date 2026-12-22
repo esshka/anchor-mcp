@@ -366,3 +366,91 @@ fn a_rename_does_not_replace_a_link() {
         .unwrap();
     assert!(tree(&b).iter().any(|p| p.ends_with("/Orig.txt")));
 }
+
+#[test]
+fn a_new_file_cannot_be_a_directory_too() {
+    let b = bed();
+    let before = tree(&b);
+    let v = b.version("a.rs");
+    let file = |p: &str| json!({"path": p, "create": "1"});
+    let moved = |p: &str| json!({"path": "a.rs", "version": v, "rename_to": p});
+    for (one, two) in [
+        (file("dir"), file("dir/sub")),
+        (file("dir"), file("dir/deep/sub")),
+        (moved("dir"), file("dir/sub")),
+        (file("dir"), moved("dir/a.rs")),
+    ] {
+        for all in [json!([one, two]), json!([two, one])] {
+            for dry_run in [true, false] {
+                let e = b
+                    .edit(json!({"files": all, "dry_run": dry_run}))
+                    .unwrap_err();
+                assert!(e.contains("nothing written") && e.contains("dir: "), "{e}");
+                assert!(e.contains("dir/"), "{e}");
+                assert_eq!(tree(&b), before);
+            }
+        }
+    }
+    // A name that only starts with the other name is not in it.
+    let mut good = files(json!([
+        file("dir/a"),
+        file("dir/b"),
+        file("dir2"),
+        file("dir/a2/c")
+    ]));
+    good["dry_run"] = true.into();
+    b.edit(good.clone()).unwrap();
+    assert_eq!(tree(&b), before);
+    good["dry_run"] = false.into();
+    b.edit(good).unwrap();
+    assert_eq!(b.text("dir/a2/c"), "1");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_call_leaves_no_version_to_restore() {
+    use std::os::unix::fs::PermissionsExt;
+    let b = bed();
+    b.write("sample.txt", "candidate\n");
+    let (v, main) = (b.version("sample.txt"), b.version("main.rs"));
+    let locked = b.dir.path().join("locked");
+    fs::create_dir(&locked).unwrap();
+    let mode = |m| fs::set_permissions(&locked, fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    let is_root = fs::write(locked.join("probe"), "").is_ok();
+    let add = json!([{"op": "insert_after", "at": "0", "text": "// new"}]);
+    let first = json!([
+        {"path": "transient.txt", "create": "candidate\n"},
+        {"path": "main.rs", "version": main, "edits": add}
+    ]);
+    let mut bad = first.clone();
+    let last = json!({"path": "locked/n", "create": "1"});
+    bad.as_array_mut().unwrap().push(last);
+    let result = b.edit(files(bad));
+    mode(0o755);
+    if is_root {
+        return;
+    }
+    assert!(result.unwrap_err().contains("nothing written"));
+    let restore = json!({"path": "transient.txt", "restore": v});
+    assert!(b.edit(restore.clone()).unwrap_err().contains("not known"));
+    assert!(!b.dir.path().join("transient.txt").exists());
+    // The text of the failed edit of `main.rs`.
+    let new = format!("// new\n{RS}");
+    b.write("other.rs", &new);
+    let undone = b.version("other.rs");
+    fs::remove_file(b.dir.path().join("main.rs")).unwrap();
+    let back = |v: &str| b.edit(json!({"path": "main.rs", "restore": v}));
+    assert!(back(&undone).unwrap_err().contains("not known"));
+    back(&main).unwrap();
+    assert_eq!(b.text("main.rs"), RS);
+
+    // After a success, the versions are there.
+    b.edit(files(first)).unwrap();
+    let remove = json!({"path": "transient.txt", "version": v, "remove": true});
+    b.edit(remove).unwrap();
+    b.edit(restore).unwrap();
+    b.edit(json!({"path": "main.rs", "version": undone, "restore": main}))
+        .unwrap();
+    assert_eq!(b.text("main.rs"), RS);
+}

@@ -292,3 +292,80 @@ fn incremental_parse_is_equal_to_a_full_parse() {
     }
     assert!(doc.text.matches("const N").count() > names.len() / 2);
 }
+
+#[test]
+fn edits_at_a_last_line_without_a_line_end() {
+    let (del, ins) = ("delete", "insert_after");
+    for (text, edits, want) in [
+        (
+            "one\ntwo",
+            vec![(del, 2, ""), (ins, 2, "three")],
+            "one\nthree",
+        ),
+        (
+            "one\ntwo",
+            vec![(ins, 2, "three"), (del, 2, "")],
+            "one\nthree",
+        ),
+        (
+            "one\ntwo\n",
+            vec![(del, 2, ""), (ins, 2, "three")],
+            "one\nthree\n",
+        ),
+        (
+            "one\r\ntwo",
+            vec![(del, 2, ""), (ins, 2, "three")],
+            "one\r\nthree",
+        ),
+        (
+            "one\r\ntwo\r\n",
+            vec![(del, 2, ""), (ins, 2, "three")],
+            "one\r\nthree\r\n",
+        ),
+        ("two", vec![(del, 1, ""), (ins, 1, "three")], "three"),
+        (
+            "one\ntwo",
+            vec![(del, 2, ""), (ins, 2, "3"), (ins, 2, "4")],
+            "one\n3\n4",
+        ),
+        ("one\ntwo", vec![(del, 2, ""), (ins, 2, "\n3")], "one\n\n3"),
+        ("one\ntwo", vec![(ins, 2, "three")], "one\ntwo\nthree"),
+        (
+            "one\ntwo",
+            vec![("replace", 2, "2"), (ins, 2, "three")],
+            "one\n2\nthree",
+        ),
+        (
+            "one\ntwo",
+            vec![(del, 1, ""), (del, 2, ""), (ins, 2, "three")],
+            "three",
+        ),
+    ] {
+        for file in ["a.txt", "a.py"] {
+            let b = Bed::new(&[(file, text)]);
+            let v = b.version(file);
+            let edits: Vec<serde_json::Value> = edits
+                .iter()
+                .map(|(op, line, text)| json!({"op": op, "at": b.at(file, *line), "text": text}))
+                .collect();
+            let call = |dry: bool| {
+                b.edit(json!({"path": file, "version": v, "edits": edits, "dry_run": dry}))
+            };
+            let shown = call(true).unwrap();
+            let out = call(false).unwrap();
+            assert_eq!(b.text(file), want, "{edits:?}");
+            // The preview has the same new lines.
+            for l in shown.lines().filter_map(|l| l.strip_prefix('+')) {
+                let now = b.read(json!([file]));
+                assert!(now.lines().any(|n| n == l), "{l} is not in {now}");
+            }
+            // The anchor of the insert has only the new text.
+            if let Some(i) = edits.iter().position(|e| e["text"] == "three") {
+                let row = out.lines().find(|l| l.starts_with(&format!("{} ", i + 1)));
+                let at = row.unwrap().split(' ').nth(1).unwrap();
+                let now = b.read(json!([file]));
+                assert!(now.contains(&format!("{at}|three")), "{out} {now}");
+            }
+        }
+    }
+}

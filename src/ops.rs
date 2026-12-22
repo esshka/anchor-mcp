@@ -10,7 +10,9 @@ use crate::batch::unseen;
 pub use crate::batch::{EditParams, edit};
 use crate::doc::Doc;
 use crate::edit::{Proof, find_symbol, resolve};
-use crate::render::{Out, clip, diff_lines, hidden, numbered, numbered_full};
+use crate::render::{
+    DEFAULT_BUDGET, Out, answer_bytes, clip, diff_lines, hidden, numbered, numbered_full,
+};
 use crate::store::Workspace;
 
 pub type Answer = Result<String, String>;
@@ -48,8 +50,10 @@ pub fn read(ws: &Workspace, p: &ReadParams) -> Answer {
     if let Some(since) = &p.since {
         return delta(ws, p, since);
     }
-    let mut out = Out::new(p.budget);
-    let mut errors = Vec::new();
+    Out::render(p.budget, |out| read_all(ws, p, out))
+}
+
+fn read_all(ws: &Workspace, p: &ReadParams, out: &mut Out) {
     let mut last = None;
     let mut full = false;
     for target in &p.targets {
@@ -61,14 +65,14 @@ pub fn read(ws: &Workspace, p: &ReadParams) -> Answer {
         let (real, doc) = match ws.resolve(&path).and_then(|r| Ok((ws.load(&r)?, r))) {
             Ok((doc, real)) => (real, doc),
             Err(e) => {
-                errors.push(e);
+                out.error(e);
                 continue;
             }
         };
         let parts = match blocks(&doc, &select) {
             Ok(parts) => parts,
             Err(e) => {
-                errors.push(format!("{target}: {e}"));
+                out.error(format!("{target}: {e}"));
                 continue;
             }
         };
@@ -103,7 +107,7 @@ pub fn read(ws: &Workspace, p: &ReadParams) -> Answer {
                     format!("# {}", doc.anchor_sum(cut, end)),
                     row(cut, is_all),
                 ];
-                let need = Out::budget_for(&next);
+                let need = Out::budget_with_rest(&next);
                 let note = match !full && !hidden(doc.line(cut)).is_empty() {
                     true => format!(" (line {} needs `budget: {need}`)", cut + 1),
                     false => String::new(),
@@ -118,19 +122,11 @@ pub fn read(ws: &Workspace, p: &ReadParams) -> Answer {
             out.omit(target.clone());
         }
     }
-    let text = out.finish();
-    if errors.is_empty() {
-        Ok(text)
-    } else if text.is_empty() {
-        Err(errors.join("\n"))
-    } else {
-        Ok(format!("{text}\nERROR {}", errors.join("\nERROR ")))
-    }
 }
 
-type Block = (Option<String>, usize, usize);
+type Part = (Option<String>, usize, usize);
 
-fn blocks(doc: &Doc, select: &Select) -> Result<Vec<Block>, String> {
+fn blocks(doc: &Doc, select: &Select) -> Result<Vec<Part>, String> {
     let count = doc.lines.len();
     match select {
         Select::All => Ok(vec![(None, 0, count)]),
@@ -170,23 +166,27 @@ fn delta(ws: &Workspace, p: &ReadParams, since: &str) -> Answer {
     if old.version == new.version {
         return Ok(format!("{} unchanged", title(ws, &real, &new)));
     }
-    let mut out = Out::new(p.budget);
     let head = format!(
         "{} (was @{version:08x}; `-` has old line numbers)",
         title(ws, &real, &new)
     );
-    let lines = [vec![head], diff_lines(&old, &new, false)].concat();
-    if lines.iter().all(|l| out.line(l)) {
-        return Ok(out.finish());
+    let mut lines = [vec![head], diff_lines(&old, &new, false)].concat();
+    if lines.len() == 1 {
+        lines.push("only line endings changed".into());
+    }
+    let need = Out::budget_for(&lines);
+    if need <= p.budget.unwrap_or(DEFAULT_BUDGET) {
+        return Ok(lines.join("\n"));
     }
     // The new version, or its anchors, would let the caller edit lines that it did not see.
-    Ok(format!(
-        "{} incomplete: {} changed lines not shown. Repeat with `budget: {}`{}",
+    let text = format!(
+        "{} incomplete: {} changed lines not shown. Repeat with `budget: {need}`",
         title(ws, &real, &old),
         lines.len() - 1,
-        Out::budget_for(&lines),
-        unseen(&Proof::Snapshot(old), &new)
-    ))
+    );
+    let note = unseen(&Proof::Snapshot(old), &new);
+    let fits = text.len() + note.len() <= answer_bytes(p.budget);
+    Ok(if fits { text + &note } else { text })
 }
 
 pub fn proof(

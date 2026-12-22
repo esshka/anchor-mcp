@@ -13,6 +13,7 @@ pub mod ops;
 pub mod render;
 pub mod review;
 pub mod store;
+mod substitute;
 pub mod symbol;
 pub mod syntax;
 pub mod tokens;

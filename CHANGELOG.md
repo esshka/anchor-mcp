@@ -7,6 +7,18 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+### Changed
+
+- `budget` is the limit for the full answer, with errors and the list of omitted targets. An answer can always have 300 bytes. Previews and errors of `anchor_edit` have a limit of 8000 tokens. [BL-042]
+- `anchor_diff` with `text: true` shows the lines of a new file. [BL-066]
+
+### Fixed
+
+- Reject a call that makes a file and also a path below it, before the first write and in a dry run. [BL-063]
+- Do not add an empty line if one call deletes the last line and inserts after it, in a file without a line end. [BL-064]
+- Say that a file changed if others changed only empty lines or line endings. [BL-065]
+- Do not restore a text from a call that failed. [BL-067]
+
 ## [0.5.0] - 2026-12-22
 
 ### Added

@@ -275,3 +275,40 @@ fn an_automatic_diff_does_not_follow_links() {
             .contains("outside")
     );
 }
+
+#[test]
+fn a_change_of_spaces_only_is_reported() {
+    let js = "function one(){\n  foo();\n}\nfunction two(){\n  bar();\n}\n";
+    for (new, row) in [
+        (format!("{js}\n"), "+7:"),
+        (js.replace("}\nf", "}\n\n\nf"), "+4:"),
+        (js.replace('\n', "\r\n"), "only line endings"),
+        (js.trim_end().to_string(), "only line endings"),
+        (format!("\u{feff}{js}"), "only line endings"),
+    ] {
+        let b = Bed::new(&[("f.js", js)]);
+        let v = b.version("f.js");
+        b.write("f.js", &new);
+        let edits = json!([{"op": "replace_body", "at": "one", "text": "z();"}]);
+        let out = b
+            .edit(json!({"path": "f.js", "version": v, "edits": edits}))
+            .unwrap();
+        assert!(
+            out.contains("changed after your version: only") && out.contains("`since`"),
+            "{out}"
+        );
+        let seen = version(&out);
+        let moved = |v: &str| {
+            b.edit(json!({"path": "f.js", "version": v, "rename_to": "g.js", "dry_run": true}))
+        };
+        assert!(
+            moved(&seen)
+                .unwrap_err()
+                .contains("changed after your version")
+        );
+        let p = json!({"targets": ["f.js"], "since": seen});
+        let delta = ops::read(&b.ws, &from(p)).unwrap();
+        assert!(delta.contains(row), "{delta}");
+        moved(&version(&delta)).unwrap();
+    }
+}

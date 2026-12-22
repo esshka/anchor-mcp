@@ -8,6 +8,7 @@ Version: 0.5.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 | --- | --- | --- |
 | `doc.rs` | `Doc`: one immutable file version, its lines, hashes, tags, and lazy symbols | No |
 | `anchor.rs` | The parser for anchors, versions, and targets | No |
+| `substitute.rs` | The operation `substitute`, and the characters of a name in each language | No |
 | `flow.rs` | The conditions, loops, and cases around a place, for relocation | No |
 | `syntax.rs` | The syntax errors, and the check that an edit adds none | No |
 | `tokens.rs` | The code without its format, for `anchor_diff` | No |
