@@ -107,6 +107,8 @@ tbody th { font-weight: 500; }
 .bars .us .bar i { background: var(--mark); }
 .bars .us th { font-weight: 700; }
 .fine { margin-top: 1.4rem; color: var(--quiet); }
+.gap { margin-top: 2.4rem; }
+.gap + .fine { margin-top: .5rem; }
 
 .install { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem; margin-top: 2rem; }
 .cmd { position: relative; background: var(--ink); color: #eaf5f9; border-radius: 8px; margin-top: .8rem; }
@@ -215,7 +217,7 @@ footer span { margin-right: auto; }
 
 <section id="numbers">
   <div class="wrap">
-    <h2>Fewer tokens in, fewer tokens out</h2>
+    <h2>Less to read, less to write</h2>
     <p class="lead">Tokens for the same six tasks: change a function body, change a line, delete a function, edit a file that moved, learn the structure of a file, and see new changes.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="Token measurements">
       <table class="bars">
@@ -230,7 +232,9 @@ footer span { margin-right: auto; }
       </table>
     </div>
     <p class="fine">A script made these calls as an ideal agent would. We selected the tasks. Tool definitions are not included: 1,518 tokens in a session for Anchor, 1,856 for TrueLine, 3,549 for Hashline.</p>
-    <p class="fine">In single live runs with Claude Code, a change in three files cost $0.074 with Anchor and $0.114 with the built-in tools. Two small tasks cost more with Anchor: $0.057 against $0.045, and $0.064 against $0.052. <a href="https://github.com/esshka/anchor-mcp/blob/main/bench/RESULTS.md">See the method and all results</a>.</p>
+    <h3 class="gap">In real sessions, the difference is smaller</h3>
+    <p class="fine">We ran 90 graded sessions on five coding tasks. All the results were correct, with and without Anchor. In Claude Code, Anchor cost 20% less than the built-in tools, wrote 40% fewer tokens, and took 29% less time. The gain comes from tasks with many edits. Small edits cost about the same.</p>
+    <p class="fine">In Codex, Anchor used more tokens and 30% more time than the built-in tools. Use it there for safer edits, not to save tokens. <a href="https://github.com/esshka/anchor-mcp/blob/main/bench/RESULTS.md">See the method and all results</a>.</p>
   </div>
 </section>
 

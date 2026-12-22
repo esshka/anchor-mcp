@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-024`
+**Next ID:** `BL-025`
 
 ## Active Items
 
@@ -12,8 +12,8 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 | BL-012 | Run a shared daemon | `IDEA` | `P3` | `FEAT` |
 | BL-013 | Run a formatter after an edit | `IDEA` | `P3` | `FEAT` |
 | BL-014 | Add more languages | `IDEA` | `P2` | `FEAT` |
-| BL-016 | Measure with live agents | `IDEA` | `P2` | `TEST` |
 | BL-017 | Keep snapshots on the disk | `IDEA` | `P3` | `FEAT` |
+| BL-024 | Use fewer calls and tokens in Codex | `IDEA` | `P1` | `PERF` |
 
 ## Item Details
 
@@ -56,19 +56,6 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Acceptance Criteria:**
   - When a file has a new language, the outline and the syntax check work.
 
-### BL-016: Measure with live agents
-
-- **ID:** BL-016
-- **Title:** Measure with live agents
-- **Status:** `IDEA`
-- **Priority:** `P2`
-- **Type:** `TEST`
-- **Goal:** Know the real token cost, retries included.
-- **Scope:**
-  - `bench/`. It costs API money.
-- **Acceptance Criteria:**
-  - When the test runs, it compares full Codex and Claude Code sessions with each tool.
-
 ### BL-017: Keep snapshots on the disk
 
 - **ID:** BL-017
@@ -82,7 +69,37 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Acceptance Criteria:**
   - When the server restarts, an old version is still known.
 
+### BL-024: Use fewer calls and tokens in Codex
+
+- **ID:** BL-024
+- **Title:** Use fewer calls and tokens in Codex
+- **Status:** `IDEA`
+- **Priority:** `P1`
+- **Type:** `PERF`
+- **Goal:** Anchor makes Codex slower and uses more tokens (`bench/RESULTS.md` section 6). It must not cost more than the built-in tools.
+- **Scope:**
+  - `integrations/`, `plugin/`, `src/`. Possible work: edits of many files in one call, and shorter instructions.
+- **Acceptance Criteria:**
+  - When `bench/live.py` runs in Codex, the tokens and the time with Anchor are not higher than with the built-in tools.
+
 ## Completed (Unreleased)
+
+### BL-016: Measure with live agents
+
+- **ID:** BL-016
+- **Title:** Measure with live agents
+- **Status:** `DONE`
+- **Priority:** `P2`
+- **Type:** `TEST`
+- **Goal:** Know the real token cost, retries included.
+- **Scope:**
+  - `bench/`. It costs API money.
+- **Acceptance Criteria:**
+  - When the test runs, it compares full Codex and Claude Code sessions with each tool.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** 90 sessions, all correct. Claude Code: 20% less cost. Codex: more tokens and time. `bench/RESULTS.md` section 6.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
 
 ## Archive Index
 
