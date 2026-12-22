@@ -268,7 +268,7 @@ pub fn plan(cur: &Doc, proof: &Proof, edits: &[Edit]) -> Result<Vec<Change>, Str
                 "edit {} at `{}`: {e}{}",
                 index + 1,
                 edit.at,
-                nearby(cur, &edit.at)
+                nearby(cur, proof, &edit.at)
             )),
         }
     }
@@ -291,7 +291,7 @@ pub fn plan(cur: &Doc, proof: &Proof, edits: &[Edit]) -> Result<Vec<Change>, Str
 }
 
 /// The current lines at a rejected line anchor, so that the agent does not need a read.
-fn nearby(cur: &Doc, at: &str) -> String {
+fn nearby(cur: &Doc, proof: &Proof, at: &str) -> String {
     let Ok(Anchor {
         place: Place::Lines(a, b),
         ..
@@ -304,7 +304,11 @@ fn nearby(cur: &Doc, at: &str) -> String {
     let shown: String = (start..end)
         .map(|i| format!("\n{}|{}", cur.anchor(i, i + 1), cur.line(i)))
         .collect();
-    format!("{shown}\n(current version {:08x})", cur.version)
+    // Only a caller with the current version knows the other lines of the file too.
+    match proof {
+        Proof::Current => format!("{shown}\n(current version {:08x})", cur.version),
+        _ => shown,
+    }
 }
 
 fn change(

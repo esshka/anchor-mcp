@@ -203,12 +203,12 @@ footer span { margin-right: auto; }
   <div class="wrap split">
     <div>
       <h2>What happens before a write</h2>
-      <p class="lead">If a step fails, the file stays as it was. The agent gets the reason and, for line edits, the current lines, so it can correct the edit without another read.</p>
+      <p class="lead">If a step fails, the file stays as it was. The agent gets the reason and a list of what changed, so it reads only that.</p>
     </div>
     <ol class="steps">
       <li><h3>Prove that the agent saw this code</h3><p>Each output has a file version. An edit sends it back.</p></li>
       <li><h3>Find the code if the file changed</h3><p>Line edits follow the code only in the same function, and only when the lines above and below agree. If there is doubt, Anchor rejects the edit.</p></li>
-      <li><h3>Apply all the edits in memory</h3><p>One call can change many files. All the edits apply, or none do.</p></li>
+      <li><h3>Apply all the edits in memory</h3><p>One call can edit, create, rename, and remove files. All the changes happen, or none do.</p></li>
       <li><h3>Check the syntax</h3><p>An edit that adds a syntax error is not written.</p></li>
       <li><h3>Replace the file in one step</h3><p>Anchor compares the file with the disk one last time. A lock keeps other Anchor servers out.</p></li>
     </ol>
@@ -227,11 +227,11 @@ footer span { margin-right: auto; }
           <tr><th scope="row">Hashline</th><td class="bar"><i style="width:69.2%"></i></td><td class="num">15,449</td><td class="num">547</td></tr>
           <tr><th scope="row">TrueLine</th><td class="bar"><i style="width:34.7%"></i></td><td class="num">7,743</td><td class="num">610</td></tr>
           <tr><th scope="row">Grep, partial reads, text replace</th><td class="bar"><i style="width:27.5%"></i></td><td class="num">6,137</td><td class="num">1,885</td></tr>
-          <tr class="us"><th scope="row">Anchor</th><td class="bar"><i style="width:9.3%"></i></td><td class="num">2,070</td><td class="num">373</td></tr>
+          <tr class="us"><th scope="row">Anchor</th><td class="bar"><i style="width:9.5%"></i></td><td class="num">2,118</td><td class="num">373</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="fine">A script made these calls as an ideal agent would. We selected the tasks. Tool definitions are not included: 1,682 tokens in a session for Anchor, 1,856 for TrueLine, 3,549 for Hashline.</p>
+    <p class="fine">A script made these calls as an ideal agent would. We selected the tasks. Tool definitions are not included: 1,836 tokens in a session for Anchor, 1,856 for TrueLine, 3,549 for Hashline.</p>
     <h3 class="gap">In real sessions, the difference is smaller</h3>
     <p class="fine">We ran 60 graded sessions on five coding tasks. All the results were correct, with and without Anchor. In Claude Code, Anchor cost 15% less than the built-in tools, wrote 49% fewer tokens, and took 38% less time. It saves most when a change is in many files. Small edits cost about the same.</p>
     <p class="fine">In Codex, Anchor is about equal to the built-in tools. It wrote 10% fewer tokens but read more. Use it there for safer edits, not to save tokens. <a href="https://github.com/esshka/anchor-mcp/blob/main/bench/RESULTS.md">See the method and all results</a>.</p>
@@ -258,7 +258,7 @@ footer span { margin-right: auto; }
           <tr><th scope="row">Read only what changed</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
           <tr><th scope="row">Token limit for output</th><td class="us">Yes</td><td class="no">No</td><td class="no">No</td></tr>
           <tr><th scope="row">Obeys Claude deny rules</th><td class="us">Yes</td><td class="no">No</td><td>Yes</td></tr>
-          <tr><th scope="row">Create, rename, or remove files</th><td class="us no">No</td><td>Yes</td><td class="no">No</td></tr>
+          <tr><th scope="row">Create, rename, or remove files</th><td class="us">Yes, together with edits: all or none</td><td>Yes, one file in each call</td><td class="no">No</td></tr>
           <tr><th scope="row">Tools</th><td class="us">6</td><td>8</td><td>6</td></tr>
           <tr><th scope="row">Written in</th><td class="us">Rust</td><td>Rust</td><td>TypeScript</td></tr>
         </tbody>
@@ -288,7 +288,7 @@ codex plugin add anchor@anchor</pre></div></div>
     <h2>Know the limits</h2>
     <ul class="limits">
       <li>Anchor can read files such as <code>.env</code> below the directory where it starts, unless a Claude Code deny rule blocks them. It obeys these rules in Codex too. <a href="https://github.com/esshka/anchor-mcp#block-files">See how to block files</a>.</li>
-      <li>It changes existing files. Your agent creates new files with its built-in tools.</li>
+      <li>It works with text files up to 10 MB. Your agent uses shell commands for binary files.</li>
       <li>If another agent changed the line directly above or below a line edit, Anchor rejects the edit. Edits by symbol name do not have this limit.</li>
       <li>The syntax check does not check types or behavior. Run your tests.</li>
     </ul>
@@ -298,13 +298,13 @@ codex plugin add anchor@anchor</pre></div></div>
 <footer><div class="wrap"><span>Anchor 0.2.0</span><a href="https://github.com/esshka/anchor-mcp">Source code</a><a href="https://github.com/esshka/anchor-mcp/blob/main/docs/DESIGN.md">Protocol</a><a href="https://github.com/esshka/anchor-mcp/blob/main/CHANGELOG.md">Changelog</a></div></footer>
 
 <script>
-// Tags and answers are real output of anchor 0.1.0 for these files.
+// Tags and answers are real output of the server for these files.
 const head = ["mc|impl Session {"], open = ["fr|    fn open(&mut self) {", "qd|        self.active = true;", "qg|    }", "ad|", "lk|    fn is_valid(&self) -> bool {"], end = ["qg|    }", "kr|}"];
 const done = "*mq|        self.active && self.user.is_some()";
 const states = {
   same: { rows: [...head, ...open, done, ...end], reply: "session.rs @b03e5be2 (was @d6d73d79)\n1 7:mq", note: "The version is current, so the position is exact." },
-  moved: { rows: ["+mb|use std::time::Instant;", "+ad|", ...head, "+bo|    fn touch(&mut self) {", "+zb|        self.seen = Instant::now();", "+qg|    }", "+ad|", ...open, done, ...end], reply: "session.rs @1321c3ab (was @54751ab9)\n1 13:mq (moved 7 -> 13)", note: "Added by the other agent. The edit followed the line to 13." },
-  changed: { rows: [...head, ...open, "+pq|        self.active && !self.locked", ...end], reply: "REJECTED session.rs: nothing written\nedit 1 at `7:fs`: stale: the lines or their context changed", note: "Changed by the other agent. Its work is safe. The answer also shows the current lines." },
+  moved: { rows: ["+mb|use std::time::Instant;", "+ad|", ...head, "+bo|    fn touch(&mut self) {", "+zb|        self.seen = Instant::now();", "+qg|    }", "+ad|", ...open, done, ...end], reply: "session.rs @b03e5be2 (was @d6d73d79)\n1 7:mq (moved 7 -> 13)\nchanged after your version: line 1, Session::touch. Read this with `since` before you edit there", note: "Added by the other agent. The edit followed the line to 13, and the answer names what the agent did not see." },
+  changed: { rows: [...head, ...open, "+pq|        self.active && !self.locked", ...end], reply: "REJECTED: nothing written, in all files\nsession.rs: edit 1 at `7:fs`: stale: the lines or their context changed\nchanged after your version: Session::is_valid. Read this with `since` before you edit there", note: "Changed by the other agent. Its work is safe. The full answer also shows the lines there." },
 };
 const $ = (id) => document.getElementById(id);
 function show(name) {

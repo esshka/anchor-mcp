@@ -30,11 +30,11 @@ Hashline is commit `fae5fca`. TrueLine is commit `fc94560`. The fixture is the s
 | replace a body | 4144 / 691 / 2 | 589 / 728 / 3 | 1032 / 127 / 3 | 680 / 137 / 3 | 545 / 108 / 2 |
 | change one line | 1644 / 67 / 2 | 50 / 104 / 3 | 79 / 67 / 2 | 55 / 85 / 2 | 54 / 78 / 2 |
 | delete a function | 4144 / 231 / 2 | 197 / 268 / 3 | 395 / 79 / 3 | 323 / 88 / 3 | 213 / 53 / 2 |
-| body, file moved | 4144 / 691 / 2 | 589 / 728 / 3 | 1905 / 254 / 6 | 1386 / 274 / 6 | 549 / 108 / 2 |
+| body, file moved | 4144 / 691 / 2 | 589 / 728 / 3 | 1905 / 254 / 6 | 1386 / 274 / 6 | 597 / 108 / 2 |
 | structure | 4116 / 11 / 1 | 591 / 46 / 1 | 6016 / 10 / 1 | 701 / 13 / 1 | 639 / 8 / 1 |
 | see new changes | 4121 / 11 / 1 | 4121 / 11 / 1 | 6022 / 10 / 1 | 4598 / 13 / 1 | 70 / 18 / 1 |
-| total | 22313 / 1702 / 10 | 6137 / 1885 / 14 | 15449 / 547 / 16 | 7743 / 610 / 16 | 2070 / 373 / 10 |
-| tool definitions | built in | built in | 3549 | 1856 | 1682 |
+| total | 22313 / 1702 / 10 | 6137 / 1885 / 14 | 15449 / 547 / 16 | 7743 / 610 / 16 | 2118 / 373 / 10 |
+| tool definitions | built in | built in | 3549 | 1856 | 1836 |
 
 - `native-full`: the agent always reads the full file, then replaces a string.
 - `native-grep`: the agent uses `grep` and reads only the correct lines, then replaces a string.
@@ -55,7 +55,7 @@ Hashline is commit `fae5fca`. TrueLine is commit `fc94560`. The fixture is the s
 
 - This is a script with an ideal agent, not a test with a model. It has no wrong calls. Section 6 is the live test.
 - Against an agent that uses `grep` well, the input for simple edits is almost equal. The gain is in the output, in moved files, and in deltas.
-- The tool definitions cost 1682 tokens in each session. In a session with only some small edits, this can be more than the gain.
+- The tool definitions cost 1836 tokens in each session. In a session with only some small edits, this can be more than the gain.
 - The tasks are few, and the author of this project selected them.
 
 ## 5. Live test of the plugin
@@ -159,7 +159,7 @@ Date: 2026-12-22. `bench/live.py` has the tasks and the graders. `bench/live-res
 Date: 2026-12-22. The logs of section 6 showed two causes of the extra work in Codex: `anchor_edit` changed only one file in a call, and the instructions made the agent send full functions for small changes.
 Now one call changes many files, `substitute` changes only some words, and the instructions are new.
 
-The test is the same as in section 6: 60 new sessions, with and without Anchor, in a mixed sequence, after one round to fill the prompt cache. `bench/live-results-files.jsonl` has each session. All 60 results are correct.
+The code was the one before `v0.2.0`. The test is the same as in section 6: 60 new sessions, with and without Anchor, in a mixed sequence, after one round to fill the prompt cache. `bench/live-results-files.jsonl` has each session. All 60 results are correct.
 
 Anchor compared with the built-in tools (sums of the medians):
 

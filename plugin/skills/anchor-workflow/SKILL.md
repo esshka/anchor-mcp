@@ -20,7 +20,7 @@ If the tools are deferred, load them in one call: `ToolSearch("+anchor edit read
 
 Put all targets in one `anchor_read` call: `["a.rs::Foo::bar", "b.py:10-40"]`. For a small file, read the path without a range.
 
-Use the built-in tools to create files, and for files that are not text. Do not use the built-in Edit on a file that you edit with anchor: it needs its own Read first, so you pay twice.
+Use the built-in tools for files that are not text. Do not use the built-in Edit on a file that you edit with anchor: it needs its own Read first, so you pay twice.
 
 ## The version
 
@@ -33,7 +33,15 @@ src/auth.rs @9c01d2e4 (was @5b1f09aa)
 1 43:kd-45:pw
 ```
 
-Use `9c01d2e4` for the next edit of that file. A new read gives you nothing that you do not have.
+Use `9c01d2e4` for the next edit of that file. A new read gives you nothing that you do not have, with one exception:
+
+```text
+src/auth.rs @1f77b0c2 (was @5b1f09aa)
+1 43:kd-45:pw (moved 43 -> 58)
+changed after your version: UserService::logout. Read this with `since` before you edit there
+```
+
+Somebody else changed the file. The version `1f77b0c2` is what you saw plus your edit, so you can continue with the code that you know. An edit in `logout` is rejected until you read it: `anchor_read` with `since: "1f77b0c2"`.
 
 ## Edit
 
@@ -64,6 +72,18 @@ Select the operation that needs the least text. Each line that you send again co
 | Remove code | `delete`. An empty `text` is an error |
 | First line, or an empty file | `insert_after` with `at: "0"` |
 
+### Create, rename, and remove files
+
+An entry in `files` can have one of these in place of `edits`. Put them in the same call as the edits that need them, for example a new module and the line that loads it.
+
+| Change | Entry |
+| --- | --- |
+| New file | `{"path": "src/token.rs", "create": "full content"}`. Missing directories are made. The path must not exist |
+| Rename or move | `{"path": "a.rs", "version": "…", "rename_to": "b/c.rs"}`. It can have `edits` too: they apply first |
+| Remove | `{"path": "old.rs", "version": "…", "remove": true}` |
+
+`rename_to` and `remove` need the current version, because they affect code that you possibly did not see. To get a removed file back, use `restore` with its old version and no `version`.
+
 Details that cause errors:
 
 - **`substitute` changes each occurrence in `at`, also in comments and strings.** It matches whole words only: `line` does not match `newline`. Use a longer `find` or a smaller `at` to change only one.
@@ -82,11 +102,13 @@ Nothing was written, so the file is safe. Read the reason:
 
 | Reason | Do |
 | --- | --- |
-| `stale` | The code changed after you saw it. The error shows the current lines and version. Look at the change, then decide again. Do not send the old text without a check: it can remove the work of a different agent |
+| `stale` | The code changed after you saw it. Read the changes with `since` and your version, then decide again with the new version. Do not send the old text without a check: it can remove the work of a different agent |
 | `is ambiguous` | Use one of the full names or anchors in the error |
 | `new syntax error` | Correct your code. Use `allow_syntax_errors` only if the grammar is wrong and the code is correct |
 | `needs a known version` | Send the version from the latest output, or read the target again |
 | `blocked by a deny rule` | The user does not want you to see or change this file. Do not try a different tool. Tell the user if you need it |
+| `already exists` | A new path never replaces a file. Read the file and edit it, or select a different path |
+| `does not change Git data or Claude settings` | Tell the user. Do not use a different tool for it |
 | `outside the allowed roots` | Use the built-in tools for that file, and tell the user about `--root` |
 
 `(moved 43 -> 58)` in a result is not an error. A different agent moved the code, and the edit followed it.

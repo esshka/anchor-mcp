@@ -15,13 +15,14 @@ Version: 0.2.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 | `render.rs` | Lines, line diffs, and the token budget | No |
 | `deny.rs` | The deny rules of Claude Code | Yes |
 | `store.rs` | `Workspace`: roots, snapshots, locks, atomic writes | Yes |
-| `ops.rs` | The operations read, edit, verify | Yes |
+| `ops.rs` | The operations read and verify | Yes |
+| `batch.rs` | The operation edit: edits, new files, renames, and removals in one call | Yes |
 | `review.rs` | The operations outline, search, diff. Uses the Git CLI | Yes |
 | `mcp.rs`, `main.rs` | The MCP server and the CLI. No logic | Yes |
 
 ## 2. Data flow of an edit
 
-`ops::edit` → `store.lock` for all files → `prepare` for each file (`store.load` → `edit::plan` → `edit::apply` → `Doc::after` → syntax check) → `write_all` (`store.replace` for each file, with the old content back after an error).
+`batch::edit` → `store.lock` for all paths → `prepare` for each file (`store.load` → `edit::plan` → `edit::apply` → `Doc::after` → syntax check) → `write_all` (`store.replace`, `create`, `rename`, or `remove`, with `undo` of the earlier files after an error).
 
 ## 3. Cache
 

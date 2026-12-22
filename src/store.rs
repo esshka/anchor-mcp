@@ -1,9 +1,10 @@
 use std::collections::VecDeque;
-use std::fs::{self, File};
+use std::fs::{self, File, Permissions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use tempfile::NamedTempFile;
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::deny::{Deny, normalize};
@@ -45,28 +46,110 @@ impl Workspace {
 
     pub fn resolve_edit(&self, path: &str) -> Result<PathBuf, String> {
         let deny = self.deny()?;
-        self.open(path, |p| deny.blocks_edit(p))
+        let real = self.open(path, |p| deny.blocks_edit(p))?;
+        self.guard(path, &real)
+    }
+
+    /// The path of a file that does not exist yet. `source` is the file that moves there.
+    pub fn resolve_new(&self, path: &str, source: Option<&Path>) -> Result<PathBuf, String> {
+        let plain = normalize(&self.cwd.join(path));
+        let deny = self.deny()?;
+        let target = self.place(path, &plain, |p| deny.blocks_edit(p))?;
+        // On macOS and Windows, `A.rs` exists if `a.rs` does. It can still get the new name.
+        let same = source.is_some() && plain.canonicalize().ok().as_deref() == source;
+        if plain.symlink_metadata().is_ok() && !same {
+            return Err(format!("{path}: the path already exists"));
+        }
+        self.guard(path, &target)
+    }
+
+    pub fn exists(&self, path: &str) -> bool {
+        self.cwd.join(path).symlink_metadata().is_ok()
+    }
+
+    pub fn is_link(&self, path: &str) -> bool {
+        let meta = self.cwd.join(path).symlink_metadata();
+        meta.is_ok_and(|m| m.is_symlink())
+    }
+
+    /// A write there could start programs or remove the deny rules.
+    fn guard(&self, path: &str, real: &Path) -> Result<PathBuf, String> {
+        let parts: Vec<String> = real
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+            .collect();
+        let settings = match &parts[..] {
+            [.., dir, file] => dir == ".claude" && file.starts_with("settings"),
+            _ => false,
+        };
+        if settings || parts.iter().any(|p| p == ".git") {
+            return Err(format!(
+                "{path}: Anchor does not change Git data or Claude settings"
+            ));
+        }
+        Ok(real.to_path_buf())
     }
 
     fn open(&self, path: &str, blocked: impl Fn(&Path) -> bool) -> Result<PathBuf, String> {
         // Before the disk: the error must not show if a blocked file exists.
-        let denied = format!("{path}: blocked by a deny rule in the Claude Code settings");
-        if blocked(&normalize(&self.cwd.join(path))) {
-            return Err(denied);
+        let plain = normalize(&self.cwd.join(path));
+        if blocked(&plain) {
+            return self.check(path, &plain, |_| true);
         }
         let real = self
             .cwd
             .join(path)
             .canonicalize()
             .map_err(|e| format!("{path}: {e}"))?;
-        if blocked(&real) {
-            Err(denied)
-        } else if self.allows(&real) {
-            Ok(real)
+        self.check(path, &real, blocked)
+    }
+
+    fn check(
+        &self,
+        path: &str,
+        real: &Path,
+        blocked: impl Fn(&Path) -> bool,
+    ) -> Result<PathBuf, String> {
+        if blocked(real) {
+            Err(format!(
+                "{path}: blocked by a deny rule in the Claude Code settings"
+            ))
+        } else if self.allows(real) {
+            Ok(real.to_path_buf())
         } else {
             Err(format!(
                 "{path}: outside the allowed roots. Start the server with `--root <dir>` to allow it"
             ))
+        }
+    }
+
+    /// Like `resolve`, but the file can be deleted.
+    pub fn resolve_deleted(&self, path: &str) -> Result<PathBuf, String> {
+        let plain = normalize(&self.cwd.join(path));
+        if plain.symlink_metadata().is_ok() {
+            return self.resolve(path);
+        }
+        let deny = self.deny()?;
+        self.place(path, &plain, |p| deny.blocks_read(p))
+    }
+
+    /// The real place of a path without a file: its nearest directory, without links.
+    fn place(
+        &self,
+        path: &str,
+        plain: &Path,
+        blocked: impl Fn(&Path) -> bool,
+    ) -> Result<PathBuf, String> {
+        let mut above = plain.ancestors().skip(1);
+        let dir = above.find(|d| d.symlink_metadata().is_ok());
+        let dir = dir.ok_or("no directory")?;
+        let real = dir.canonicalize().map_err(|e| format!("{path}: {e}"))?;
+        let rest = plain.strip_prefix(dir).map_err(|e| e.to_string())?;
+        let target = self.check(path, &real.join(rest), |p| blocked(p) || blocked(plain))?;
+        if real.is_dir() {
+            Ok(target)
+        } else {
+            Err(format!("{path}: {} is not a directory", self.show(dir)))
         }
     }
 
@@ -107,7 +190,7 @@ impl Workspace {
         String::from_utf8(bytes).map_err(|_| format!("{name}: not UTF-8"))
     }
 
-    fn remember(&self, path: &Path, doc: &Arc<Doc>) {
+    pub fn remember(&self, path: &Path, doc: &Arc<Doc>) {
         let mut all = self.snapshots.lock().unwrap_or_else(|e| e.into_inner());
         all.retain(|(p, d)| !(p == path && d.version == doc.version));
         all.push_back((path.to_path_buf(), doc.clone()));
@@ -142,30 +225,118 @@ impl Workspace {
         open().map_err(|e: std::io::Error| format!("cannot lock {}: {e}", self.show(path)))
     }
 
-    /// Replaces the file, if it still has the content of `old`. Hold the lock.
-    pub fn replace(&self, path: &Path, old: &Doc, new: &Arc<Doc>) -> Result<(), String> {
-        let name = self.show(path);
-        let fail = |e: std::io::Error| format!("{name}: {e}");
+    /// A file next to the target with the content, ready for a rename.
+    fn staged(
+        &self,
+        path: &Path,
+        doc: &Doc,
+        mode: Option<Permissions>,
+    ) -> Result<NamedTempFile, String> {
+        let fail = |e: std::io::Error| format!("{}: {e}", self.show(path));
+        let mut builder = tempfile::Builder::new();
+        builder.prefix(".anchor-");
+        // The system removes the bits of the umask, as for each new file.
+        #[cfg(unix)]
+        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
         let dir = path.parent().ok_or("no parent directory")?;
-        let mut tmp = tempfile::Builder::new()
-            .prefix(".anchor-")
-            .tempfile_in(dir)
-            .map_err(fail)?;
-        tmp.write_all(new.raw().as_bytes()).map_err(fail)?;
-        let mode = fs::metadata(path).map_err(fail)?.permissions();
-        tmp.as_file().set_permissions(mode).map_err(fail)?;
+        let mut tmp = builder.tempfile_in(dir).map_err(fail)?;
+        tmp.write_all(doc.raw().as_bytes()).map_err(fail)?;
+        if let Some(mode) = mode {
+            tmp.as_file().set_permissions(mode).map_err(fail)?;
+        }
         // Not `sync_data`: on macOS it flushes the drive, which takes about 20 ms.
         #[cfg(unix)]
         rustix::fs::fsync(tmp.as_file()).map_err(|e| fail(e.into()))?;
         #[cfg(not(unix))]
         tmp.as_file().sync_data().map_err(fail)?;
-        if self.read(path)? != old.raw() {
-            return Err(format!(
-                "{name}: a different program changed the file during the edit. Try again"
-            ));
+        Ok(tmp)
+    }
+
+    fn still(&self, path: &Path, doc: &Doc) -> Result<(), String> {
+        if self.read(path)? == doc.raw() {
+            return Ok(());
         }
+        let name = self.show(path);
+        Err(format!(
+            "{name}: a different program changed the file during the edit. Try again"
+        ))
+    }
+
+    /// Replaces the file, if it still has the content of `old`. Hold the lock.
+    pub fn replace(&self, path: &Path, old: &Doc, new: &Arc<Doc>) -> Result<(), String> {
+        let fail = |e: std::io::Error| format!("{}: {e}", self.show(path));
+        let mode = fs::metadata(path).map_err(fail)?.permissions();
+        let tmp = self.staged(path, new, Some(mode))?;
+        self.still(path, old)?;
         tmp.persist(path).map_err(|e| fail(e.error))?;
         self.remember(path, new);
         Ok(())
     }
+
+    /// Writes a new file and its directories. It never replaces a file.
+    pub fn create(&self, path: &Path, doc: &Arc<Doc>) -> Result<(), String> {
+        let fail = |e: std::io::Error| format!("{}: {e}", self.show(path));
+        with_directories(path, || {
+            let tmp = self.staged(path, doc, None)?;
+            tmp.persist_noclobber(path).map_err(|e| fail(e.error))?;
+            Ok(())
+        })?;
+        self.remember(path, doc);
+        Ok(())
+    }
+
+    /// Removes the file, if it still has this content. The snapshot stays, for `restore`.
+    pub fn remove(&self, path: &Path, doc: &Arc<Doc>) -> Result<(), String> {
+        self.still(path, doc)?;
+        fs::remove_file(path).map_err(|e| format!("{}: {e}", self.show(path)))?;
+        self.remember(path, doc);
+        Ok(())
+    }
+
+    /// Moves the file, if it still has this content. It never replaces a file.
+    pub fn rename(&self, from: &Path, to: &Path, doc: &Doc) -> Result<(), String> {
+        let fail = |e: std::io::Error| format!("{}: {e}", self.show(to));
+        self.still(from, doc)?;
+        // `to` is also the source if only the case of the name changes.
+        let only_case = to
+            .canonicalize()
+            .is_ok_and(|a| from.canonicalize().is_ok_and(|b| a == b));
+        with_directories(to, || match only_case {
+            true => fs::rename(from, to).map_err(fail),
+            false => move_to_free(from, to).map_err(fail),
+        })?;
+        self.remember(to, &Arc::new(Doc::new(doc.raw(), to)));
+        Ok(())
+    }
+}
+
+fn move_to_free(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(any(target_vendor = "apple", target_os = "linux"))]
+    {
+        use rustix::fs::{CWD, RenameFlags, renameat_with};
+        use rustix::io::Errno;
+        match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+            // Some file systems do not have this operation.
+            Err(Errno::INVAL | Errno::NOTSUP | Errno::NOSYS) => {}
+            result => return result.map_err(Into::into),
+        }
+    }
+    if to.symlink_metadata().is_ok() {
+        return Err(std::io::ErrorKind::AlreadyExists.into());
+    }
+    fs::rename(from, to)
+}
+
+/// Makes the missing directories of the path. After an error, removes them again.
+fn with_directories(path: &Path, work: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let dir = path.parent().ok_or("no parent directory")?;
+    let missing: Vec<&Path> = dir.ancestors().take_while(|d| !d.exists()).collect();
+    let made = fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()));
+    let result = made.and_then(|_| work());
+    if result.is_err() {
+        for d in missing {
+            let _ = fs::remove_dir(d);
+        }
+    }
+    result
 }

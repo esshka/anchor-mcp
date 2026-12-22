@@ -32,7 +32,14 @@ The proof is one of these:
 3. The anchor has a checksum that agrees with the current code.
 
 A line anchor has no checksum, so it always needs `version`.
-If there is no proof, the server rejects the edit, writes nothing, and shows the current lines.
+If there is no proof, the server rejects the edit and writes nothing.
+
+**What a version covers.** A version says that the caller knows the full file. Thus an answer never gives a version for text that the caller did not see:
+
+- After an edit from an old version, the server returns the version of a text that is not on the disk: the old version plus the edits of the caller. It is a snapshot as all others. An edit in code that others changed is then stale, also if the caller ignores the note `changed after your version`.
+- `anchor_verify`, a dry run, and an error do not show the current version to a caller with an old one.
+- An edit with a checksum only returns no version.
+- `anchor_read` with `since` shows the difference and gives the current version.
 
 ## 4. Smart rebase
 
@@ -91,6 +98,16 @@ Sequence: lock all files in path order, then for each file: load, find anchors, 
 
 **Syntax check.** If the file had no syntax errors, a new one rejects the edit. If the file had errors, the edit is rejected only if the number of errors increases. `allow_syntax_errors` disables the check, because a grammar can be older than the language.
 
+**Create, rename, remove.** An entry of `files` can have `create`, `rename_to`, or `remove`.
+
+| Field | Rule |
+| --- | --- |
+| `create` | The path must not exist. Missing directories are made. A new syntax error rejects it |
+| `rename_to` | Needs the current version. The new path must not exist. `edits` of the entry apply first. The permissions stay |
+| `remove` | Needs the current version. The snapshot stays, so `restore` can write the file again |
+
+The existence of a path is checked again by the system during the write, so a file of a different program is never replaced. After an error, the server undoes the earlier steps. Empty directories that it made can stay.
+
 **Restore.** `restore: "<version>"` writes an old snapshot back. `version` must be the current version, so a restore cannot remove the work of a different agent.
 
 **Dry run.** `dry_run` does all steps except the write, and returns the diff.
@@ -124,6 +141,8 @@ src/auth.rs @5b1f09aa
 
 - The MCP server opens files only below its roots: the start directory, or each `--root`. Symbolic links are resolved first. This matters because clients such as Codex do not put MCP servers in their sandbox.
 - The CLI has no such limit. The user runs it directly.
+- The server does not write in `.git`, because hooks and settings there can start programs, and it does not write `.claude/settings*`, because these files have the deny rules. New paths obey the roots and the deny rules in the same way as existing files.
+- `anchor_diff` does not follow symbolic links. Git does not follow them, and the target can be a file that the caller must not see.
 - Files larger than 10 MB, binary files, and files that are not UTF-8 are rejected.
 - The server and the CLI obey the `Read(...)` and `Edit(...)` deny rules of Claude Code, also when a different client starts them.
   They read the managed, user, project, and local settings again for each call. A blocked file is not in an outline, a search, or a diff.
@@ -133,6 +152,7 @@ src/auth.rs @5b1f09aa
 
 ## 9. Limits
 
+- A read of a part of a file gives the version of the full file. If others changed a different part, and the caller edits it by name, the server cannot know that the caller did not see it. `anchor_read` with `since` does not have this limit.
 - If a different agent changes the line directly above or below a line target, the edit is rejected. Symbol anchors do not have this limit.
 - If the same text with the same context on the two sides comes from a different place, a relocation accepts it. This needs very repetitive files.
 - Between the last comparison and the rename there is a very short time in which a program that does not use the lock can write. That write is lost.

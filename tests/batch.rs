@@ -49,7 +49,7 @@ fn one_bad_file_stops_all_files() {
         "{e}"
     );
     assert_eq!(b.text("a.rs"), A);
-    let twice = json!({"files": [good, file(&b, "./a.rs", json!([]))]});
+    let twice = json!({"files": [good, file(&b, "./a.rs", json!([{"op": "delete", "at": "b"}]))]});
     assert!(b.edit(twice).unwrap_err().contains("two times"));
     assert!(b.edit(json!({"files": []})).is_err());
 }

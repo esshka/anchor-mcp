@@ -54,7 +54,15 @@ impl Bed {
 /// `{path, version, edits, restore, dry_run, ...}` as a call for one file.
 pub fn one_file(mut p: Value) -> EditParams {
     if let Some(all) = p.as_object_mut().filter(|p| !p.contains_key("files")) {
-        let keys = ["path", "version", "edits", "restore"];
+        let keys = [
+            "path",
+            "version",
+            "edits",
+            "restore",
+            "create",
+            "remove",
+            "rename_to",
+        ];
         let file: serde_json::Map<_, _> =
             keys.iter().filter_map(|k| all.remove_entry(*k)).collect();
         all.insert("files".into(), json!([file]));

@@ -191,14 +191,14 @@ fn dry_run_and_restore() {
 fn paths_outside_the_roots_are_rejected() {
     let b = Bed::new(&[("a.txt", "1\n")]);
     let e = b
-        .edit(json!({"path": "/etc/hosts", "edits": []}))
+        .edit(json!({"path": "/etc/hosts", "edits": [{"op": "delete", "at": "1:aa"}]}))
         .unwrap_err();
     assert!(e.contains("outside"), "{e}");
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink("/etc/hosts", b.dir.path().join("link")).unwrap();
         assert!(
-            b.edit(json!({"path": "link", "edits": []}))
+            b.edit(json!({"path": "link", "edits": [{"op": "delete", "at": "1:aa"}]}))
                 .unwrap_err()
                 .contains("outside")
         );

@@ -259,7 +259,7 @@ pub fn diff(ws: &Workspace, p: &DiffParams) -> Answer {
             .filter(|f| ws.allows(f) && !deny.blocks_read(f))
             .collect()
     } else {
-        let real = p.paths.iter().map(|x| ws.resolve(x));
+        let real = p.paths.iter().map(|x| ws.resolve_deleted(x));
         real.collect::<Result<_, _>>()?
     };
     let mut out = Out::new(p.budget);
@@ -283,11 +283,18 @@ pub fn diff(ws: &Workspace, p: &DiffParams) -> Answer {
     })
 }
 
+/// The files on the disk are read only if no part of the path is a symbolic link. Git does
+/// not follow links, and the target can be a file that the caller must not see.
 fn diff_file(ws: &Workspace, file: &Path, base: &str, text: bool) -> Result<Vec<String>, String> {
     let name = ws.show(file);
-    // The directory of a deleted file can be deleted too.
-    let dir = file.ancestors().skip(1).find(|d| d.is_dir());
+    if file.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+        return Ok(vec![format!("{name} symbolic link, not followed")]);
+    }
+    let is_real = |d: &&Path| d.is_dir() && d.canonicalize().is_ok_and(|r| r == **d);
+    // The directory of a deleted file can be deleted too, or can be a link now.
+    let dir = file.ancestors().skip(1).find(is_real);
     let top = top_level(dir.unwrap_or(&ws.cwd))?;
+    let exists = file.canonicalize().is_ok_and(|r| r == file);
     let rel = file.strip_prefix(&top).map_err(|e| e.to_string())?;
     let spec = format!("{base}:{}", rel.to_string_lossy().replace('\\', "/"));
     let commit = format!("{base}^{{commit}}");
@@ -298,8 +305,11 @@ fn diff_file(ws: &Workspace, file: &Path, base: &str, text: bool) -> Result<Vec<
         Ok(Err(_)) => return Ok(vec![format!("{name} binary file changed")]),
         Err(_) => None,
     };
-    if !file.exists() {
-        return Ok(vec![format!("{name} deleted")]);
+    if !exists {
+        return match old {
+            Some(_) => Ok(vec![format!("{name} deleted")]),
+            None => Err(format!("{name}: no such file, also not in {base}")),
+        };
     }
     let new = match ws.load(file) {
         Ok(doc) => doc,

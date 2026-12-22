@@ -30,11 +30,24 @@ To change the function, the agent sends the name or the anchor, the file version
 
 One call can change many files. To change only some words, for example in a rename, the agent sends the old and the new words, and not the code around them.
 
+One call can also create, rename, and remove files:
+
+```json
+{"files": [
+  {"path": "src/token.rs", "create": "pub struct Token;\n"},
+  {"path": "src/auth.rs", "version": "5b1f09aa", "rename_to": "src/auth/login.rs"},
+  {"path": "src/old_auth.rs", "version": "77e0c1d3", "remove": true}
+]}
+```
+
+A new path never replaces a file, and a file is removed or renamed only if it did not change after the read. All changes of the call happen, or none.
+
 Before the write, Anchor does these checks:
 
 1. **Is the code the same as the agent saw?** If not, Anchor rejects the edit and writes nothing.
-2. **Did the code move?** Then the edit follows it, but only in the same function, and only if the place is certain.
-3. **Does the edit add a syntax error?** Then Anchor rejects it.
+2. **Did other code in the file change?** Then the answer names it, and the agent cannot edit there before it reads the change.
+3. **Did the code move?** Then the edit follows it, but only in the same function, and only if the place is certain.
+4. **Does the edit add a syntax error?** Then Anchor rejects it.
 
 Anchor can also show the outline of a file, only the lines that changed since the last read, and the symbols that changed since a Git revision.
 
@@ -56,7 +69,7 @@ Symbol names work in Rust, Go, TypeScript, JavaScript, and Python. Line and rang
 | Read only what changed | Yes | No | No |
 | Token limit for output | Yes | No | No |
 | Obeys Claude deny rules | Yes | No | Yes |
-| Create, rename, or remove files | No | Yes | No |
+| Create, rename, or remove files | Yes, together with edits: all or none | Yes, one file in each call | No |
 | Tools | 6 | 8 | 6 |
 | Written in | Rust | Rust | TypeScript |
 
@@ -66,7 +79,7 @@ Tokens for the same six tasks, made by a script:
 
 | | Anchor | Hashline | TrueLine | Full reads, text replace | Grep, partial reads, text replace |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Tokens in | 2,070 | 15,449 | 7,743 | 22,313 | 6,137 |
+| Tokens in | 2,118 | 15,449 | 7,743 | 22,313 | 6,137 |
 | Tokens out | 373 | 547 | 610 | 1,702 | 1,885 |
 
 The script is an ideal agent. Real sessions give smaller differences. These are graded sessions with 5 coding tasks, in clients without other plugins or skills, compared with the built-in tools:
@@ -121,7 +134,7 @@ The server opens files only below its start directory. To allow more, for exampl
 | `anchor_outline` | Symbols, signatures, and line ranges of files or directories |
 | `anchor_read` | Lines, ranges, or symbols, with anchors |
 | `anchor_search` | Matches with anchors, ready for an edit |
-| `anchor_edit` | Edits in one or more files: all or none. Dry run and restore |
+| `anchor_edit` | Edits, new files, renames, and removals in one call: all or none. Dry run and restore |
 | `anchor_diff` | Symbols that changed since a Git revision |
 | `anchor_verify` | Checks old anchors, and lists syntax errors |
 
@@ -150,7 +163,8 @@ The rules apply immediately. [The Claude Code documentation](https://code.claude
 ## Limits
 
 - Anchor can read files such as `.env` below its start directory, unless a rule blocks them. See [Block files](#block-files).
-- It changes existing files only. Use the built-in tools of the agent to create files.
+- It works with UTF-8 text files up to 10 MB. Use a shell command for binary files and for directories.
+- It does not change files in `.git` or the Claude settings, which have the deny rules.
 - The syntax check does not check types or behavior.
 
 [`docs/DESIGN.md`](docs/DESIGN.md) section 9 has the other limits.

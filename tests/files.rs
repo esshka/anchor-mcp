@@ -1,0 +1,269 @@
+//! Create, rename, and remove files with `anchor_edit`.
+mod common;
+use std::fs;
+
+use common::Bed;
+use serde_json::{Value, json};
+
+const RS: &str = "mod a;\nfn main() { a::go() }\n";
+
+fn bed() -> Bed {
+    Bed::new(&[("main.rs", RS), ("a.rs", "pub fn go() {}\n")])
+}
+
+fn files(all: Value) -> Value {
+    json!({ "files": all })
+}
+
+/// All paths below the directory, to show that an error leaves nothing.
+fn tree(b: &Bed) -> Vec<String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<String>) {
+        for e in fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            out.push(p.display().to_string());
+            if p.is_dir() && !p.is_symlink() {
+                walk(&p, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(b.dir.path(), &mut out);
+    out.sort();
+    out
+}
+
+#[test]
+fn one_call_creates_renames_edits_and_removes() {
+    let b = bed();
+    b.write("old.rs", "fn unused() {}\n");
+    let (main, a, old) = (b.version("main.rs"), b.version("a.rs"), b.version("old.rs"));
+    let word =
+        |find: &str, text: &str| json!({"op": "substitute", "at": "*", "find": find, "text": text});
+    let out = b
+        .edit(files(json!([
+            {"path": "main.rs", "version": main, "edits": [word("a", "worker")]},
+            {"path": "a.rs", "version": a, "rename_to": "deep/dir/worker.rs", "edits": [word("{}", "{ run() }")]},
+            {"path": "new/run.rs", "create": "pub fn run() {}\n"},
+            {"path": "old.rs", "version": old, "remove": true}
+        ])))
+        .unwrap();
+    assert_eq!(
+        b.text("main.rs"),
+        "mod worker;\nfn main() { worker::go() }\n"
+    );
+    assert_eq!(b.text("deep/dir/worker.rs"), "pub fn go() { run() }\n");
+    assert_eq!(b.text("new/run.rs"), "pub fn run() {}\n");
+    assert!(!b.dir.path().join("a.rs").exists() && !b.dir.path().join("old.rs").exists());
+    for want in [
+        "deep/dir/worker.rs @",
+        "renamed from a.rs",
+        "new/run.rs @",
+        "created",
+        "old.rs removed (was @",
+    ] {
+        assert!(out.contains(want), "no `{want}` in:\n{out}");
+    }
+    // The returned versions are valid for the next edit.
+    let v = out.split("worker.rs @").nth(1).unwrap()[..8].to_string();
+    b.edit(json!({"path": "deep/dir/worker.rs", "version": v, "edits": [{"op": "delete", "at": "go"}]})).unwrap();
+    // A removed file comes back.
+    b.edit(json!({"path": "old.rs", "restore": old})).unwrap();
+    assert_eq!(b.text("old.rs"), "fn unused() {}\n");
+}
+
+#[test]
+fn an_error_leaves_no_trace() {
+    let b = bed();
+    b.write("last.txt", "1\n");
+    let before = tree(&b);
+    let (main, a) = (b.version("main.rs"), b.version("a.rs"));
+    let good = json!([
+        {"path": "x/y/new.rs", "create": "fn n() {}\n"},
+        {"path": "a.rs", "version": a, "rename_to": "z/b.rs", "edits": [{"op": "replace_body", "at": "go", "text": "x();"}]},
+        {"path": "main.rs", "version": main, "remove": true}
+    ]);
+    let with = |bad: Value| {
+        let mut all = good.clone();
+        all.as_array_mut().unwrap().push(bad);
+        files(all)
+    };
+    // Found before the first write.
+    b.edit(with(
+        json!({"path": "last.txt", "version": "00000000", "remove": true}),
+    ))
+    .unwrap_err();
+    assert_eq!(tree(&b), before);
+    // Found during the writes: the directory of the last file does not accept a new file.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let locked = b.dir.path().join("locked");
+        fs::create_dir(&locked).unwrap();
+        let mode = |m| fs::set_permissions(&locked, fs::Permissions::from_mode(m)).unwrap();
+        mode(0o555);
+        let is_root = fs::write(locked.join("probe"), "").is_ok();
+        let result = b.edit(with(json!({"path": "locked/n.txt", "create": "1\n"})));
+        mode(0o755);
+        if !is_root {
+            assert!(result.unwrap_err().contains("nothing written"));
+            fs::remove_dir(&locked).unwrap();
+            let mut now = tree(&b);
+            // Directories that the call made can stay, if they are empty.
+            now.retain(|p| !std::path::Path::new(p).is_dir());
+            assert_eq!(now, before);
+            assert_eq!(b.text("main.rs"), RS);
+            assert_eq!(b.text("a.rs"), "pub fn go() {}\n");
+        }
+    }
+}
+
+#[test]
+fn a_file_is_never_replaced_or_removed_without_proof() {
+    let b = bed();
+    let (main, a) = (b.version("main.rs"), b.version("a.rs"));
+    b.write("a.rs", "pub fn go() { other_agent() }\n");
+    let bad = [
+        (json!({"path": "main.rs", "create": "x"}), "already exists"),
+        (
+            json!({"path": "main.rs", "version": main, "rename_to": "a.rs"}),
+            "already exists",
+        ),
+        (json!({"path": "a.rs", "remove": true}), "current `version`"),
+        (
+            json!({"path": "a.rs", "version": a, "remove": true}),
+            "changed after your version: go",
+        ),
+        (
+            json!({"path": "a.rs", "version": a, "rename_to": "b.rs"}),
+            "changed after your version: go",
+        ),
+        (json!({"path": "none.rs", "remove": true}), "none.rs"),
+        (json!({"path": "n.rs", "create": "fn ("}), "syntax error"),
+        (
+            json!({"path": "main.rs", "version": main, "remove": true, "edits": [{"op": "delete", "at": "main"}]}),
+            "use one of",
+        ),
+        (json!({"path": "main.rs"}), "`edits` is empty"),
+        (
+            json!({"path": "main.rs/x.rs", "create": "x"}),
+            "not a directory",
+        ),
+    ];
+    let before = tree(&b);
+    for (file, want) in bad {
+        let e = b.edit(files(json!([file]))).unwrap_err();
+        assert!(e.contains(want), "{file}: {e}");
+    }
+    let twice = json!([{"path": "n.rs", "create": ""}, {"path": "main.rs", "version": main, "rename_to": "n.rs"}]);
+    assert!(b.edit(files(twice)).unwrap_err().contains("two times"));
+    assert_eq!(tree(&b), before);
+    assert_eq!(b.text("a.rs"), "pub fn go() { other_agent() }\n");
+}
+
+#[test]
+fn new_paths_obey_the_same_limits() {
+    let outside = tempfile::tempdir().unwrap();
+    let b = bed();
+    let v = b.version("main.rs");
+    fs::create_dir_all(b.dir.path().join(".claude")).unwrap();
+    fs::create_dir_all(b.dir.path().join(".git/hooks")).unwrap();
+    b.write(".git/config", "x\n");
+    b.write(
+        ".claude/settings.json",
+        r#"{"permissions":{"deny":["Read(.env)","Edit(gen/**)"]}}"#,
+    );
+    let git = b.version(".git/config");
+    let claude = b.version(".claude/settings.json");
+    let out = outside.path().join("x.rs").display().to_string();
+    let mut bad = vec![
+        (out.clone(), "outside"),
+        ("../x.rs".into(), "outside"),
+        (".env".into(), "deny rule"),
+        ("sub/.env".into(), "deny rule"),
+        ("gen/a/b.rs".into(), "deny rule"),
+        (".git/hooks/pre-commit".into(), "Git data"),
+        (".claude/settings.local.json".into(), "Claude settings"),
+        (".Claude/Settings.local.json".into(), ""),
+    ];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside.path(), b.dir.path().join("link")).unwrap();
+        std::os::unix::fs::symlink(b.dir.path().join("a.rs"), b.dir.path().join("ln.rs")).unwrap();
+        bad.push(("link/x.rs".into(), "outside"));
+        let e = b
+            .edit(json!({"path": "ln.rs", "version": b.version("a.rs"), "remove": true}))
+            .unwrap_err();
+        assert!(e.contains("symbolic link"), "{e}");
+        assert!(b.dir.path().join("a.rs").exists());
+    }
+    for (path, want) in bad {
+        for file in [
+            json!({"path": path, "create": "x\n"}),
+            json!({"path": "main.rs", "version": v, "rename_to": path}),
+        ] {
+            let e = b.edit(files(json!([file]))).unwrap_err();
+            assert!(e.contains(want), "{path}: {e}");
+        }
+    }
+    let add = json!([{"op": "insert_after", "at": "0", "text": "y"}]);
+    for (path, version) in [(".git/config", git), (".claude/settings.json", claude)] {
+        let e = b
+            .edit(json!({"path": path, "version": version, "edits": add}))
+            .unwrap_err();
+        assert!(e.contains("does not change"), "{e}");
+    }
+    assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
+}
+
+#[test]
+fn dry_run_and_other_details() {
+    let b = bed();
+    let before = tree(&b);
+    let v = b.version("a.rs");
+    let mut all = files(json!([
+        {"path": "n/new.txt", "create": "1\n2"},
+        {"path": "a.rs", "version": v, "rename_to": "A.rs"},
+        {"path": "main.rs", "version": b.version("main.rs"), "remove": true}
+    ]));
+    all["dry_run"] = true.into();
+    let out = b.edit(all.clone()).unwrap();
+    assert!(
+        out.contains("n/new.txt: create, 2 lines")
+            && out.contains("rename to A.rs")
+            && out.contains("main.rs: remove"),
+        "{out}"
+    );
+    assert_eq!(tree(&b), before);
+    all["dry_run"] = false.into();
+    b.edit(all).unwrap();
+    assert_eq!(b.text("n/new.txt"), "1\n2");
+    // The new name is on the disk also if the file system ignores the case.
+    assert!(
+        tree(&b).iter().any(|p| p.ends_with("/A.rs"))
+            && !tree(&b).iter().any(|p| p.ends_with("/a.rs"))
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |f: &str| {
+            b.dir
+                .path()
+                .join(f)
+                .metadata()
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        fs::write(b.dir.path().join("plain"), "").unwrap();
+        assert_eq!(mode("n/new.txt"), mode("plain"));
+        b.write("run.sh", "x\n");
+        fs::set_permissions(
+            b.dir.path().join("run.sh"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        b.edit(json!({"path": "run.sh", "version": b.version("run.sh"), "rename_to": "go.sh", "edits": [{"op": "insert_after", "at": "0", "text": "y"}]})).unwrap();
+        assert_eq!(mode("go.sh"), 0o755);
+    }
+}

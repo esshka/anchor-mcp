@@ -7,6 +7,25 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+### Added
+
+- Create, rename, and remove files with `anchor_edit`: `create`, `rename_to`, and `remove`. They go in one call with edits, and all of them happen, or none. `restore` brings a removed file back. [BL-051]
+
+### Changed
+
+- After an edit of a file that others changed, the returned version covers only what the caller saw and its own edits. The answer names the other changes. Read them with `since` before you edit there. [BL-030]
+- `anchor_verify`, dry runs, and errors do not show the current version to a caller with an old one. An edit with a checksum only returns no version. [BL-030]
+- An entry of `files` without `edits` or a different change is an error. [BL-051]
+
+### Fixed
+
+- Do not overwrite the work of others after an edit of an old version. Before, the returned version accepted an edit in code that the caller did not see. [BL-030]
+
+### Security
+
+- Do not follow symbolic links in an automatic `anchor_diff`. Before, a link in the repository could show a file outside the roots, or a file with a deny rule. [BL-034]
+- Do not write in `.git` or in `.claude/settings*`. [BL-051]
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

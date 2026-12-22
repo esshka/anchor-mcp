@@ -1,0 +1,452 @@
+//! `anchor_edit`: the changes of many files in one call. All of them are written, or none.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use schemars::JsonSchema;
+use serde::Deserialize;
+use similar::{Algorithm, DiffOp, capture_diff_slices};
+
+use crate::anchor::parse_version;
+use crate::doc::Doc;
+use crate::edit::{Change, Edit, Op, Proof, apply, plan};
+use crate::ops::{Answer, proof, title};
+use crate::render::diff_lines;
+use crate::store::Workspace;
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditParams {
+    /// All changes of the task, in all files. All apply, or none
+    pub files: Vec<FileEdit>,
+    /// Return the diff and write nothing
+    #[serde(default)]
+    pub dry_run: bool,
+    /// Accept new syntax errors
+    #[serde(default)]
+    pub allow_syntax_errors: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileEdit {
+    pub path: String,
+    /// The `@version` of the file from the latest output. Necessary for line anchors
+    pub version: Option<String>,
+    /// All anchors refer to the file before the call
+    #[serde(default)]
+    pub edits: Vec<Edit>,
+    /// Undo: write this older version back, in place of `edits`. Also for a removed file
+    pub restore: Option<String>,
+    /// The content of a new file. The path must not exist
+    pub create: Option<String>,
+    /// Delete the file. Needs the current `version`
+    #[serde(default)]
+    pub remove: bool,
+    /// Move the file to this path, after its `edits`. Needs the current `version`
+    pub rename_to: Option<String>,
+}
+
+enum Action {
+    /// The file already has the result.
+    Nothing,
+    Write {
+        old: Arc<Doc>,
+        new: Arc<Doc>,
+    },
+    Create {
+        new: Arc<Doc>,
+    },
+    Remove {
+        old: Arc<Doc>,
+    },
+    /// First the edits, then the move.
+    Move {
+        to: PathBuf,
+        old: Arc<Doc>,
+        new: Arc<Doc>,
+    },
+}
+
+/// A checked change of one file that is not written yet.
+struct Ready {
+    path: PathBuf,
+    action: Action,
+    /// What the caller knows after the edit, if that is not the full new file.
+    known: Option<Arc<Doc>>,
+    report: String,
+}
+
+pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
+    if p.files.is_empty() {
+        return Err("`files` is empty".into());
+    }
+    let mut paths = Vec::new();
+    for f in &p.files {
+        let from = source(ws, f)?;
+        let to = match &f.rename_to {
+            Some(to) => Some(ws.resolve_new(to, Some(&from))?),
+            None => None,
+        };
+        paths.push((from, to));
+    }
+    let all: Vec<&PathBuf> = paths
+        .iter()
+        .flat_map(|(from, to)| to.iter().filter(move |to| *to != from).chain([from]))
+        .collect();
+    // Always in the same sequence, so that two calls cannot wait for each other.
+    let sorted: BTreeSet<&PathBuf> = all.iter().copied().collect();
+    if sorted.len() < all.len() {
+        return Err("a path is in `files` two times: put all its changes in one entry".into());
+    }
+    let locks = sorted.into_iter().map(|f| ws.lock(f));
+    let _locks: Vec<File> = locks.collect::<Result<_, _>>()?;
+
+    let (mut ready, mut problems) = (Vec::new(), Vec::new());
+    for ((path, to), file) in paths.into_iter().zip(&p.files) {
+        let name = ws.show(&path);
+        match prepare(ws, path, to, file, p.allow_syntax_errors) {
+            Ok(r) => ready.push(r),
+            Err(e) => problems.push(format!("{name}: {e}")),
+        }
+    }
+    if !problems.is_empty() {
+        let list = problems.join("\n");
+        return Err(format!("REJECTED: nothing written, in all files\n{list}"));
+    }
+    if p.dry_run {
+        let all = ready.iter().map(|r| preview(ws, r));
+        return Ok(all.collect::<Vec<_>>().join("\n"));
+    }
+    write_all(ws, &ready)?;
+    for r in &ready {
+        if let Some(known) = &r.known {
+            ws.remember(&r.path, known);
+        }
+    }
+    let all = ready.into_iter().map(|r| r.report);
+    Ok(all.collect::<Vec<_>>().join("\n"))
+}
+
+/// The real path of the file, and a check that the entry asks for one thing.
+fn source(ws: &Workspace, f: &FileEdit) -> Result<PathBuf, String> {
+    let asks = [
+        !f.edits.is_empty() || f.rename_to.is_some(),
+        f.restore.is_some(),
+        f.create.is_some(),
+        f.remove,
+    ];
+    match asks.iter().filter(|a| **a).count() {
+        0 => return Err(format!("{}: `edits` is empty", f.path)),
+        1 => {}
+        _ => {
+            return Err(format!(
+                "{}: use one of `edits`, `restore`, `create`, or `remove`. Only `rename_to` can have `edits` too",
+                f.path
+            ));
+        }
+    }
+    if f.create.is_some() {
+        return ws.resolve_new(&f.path, None);
+    }
+    if f.restore.is_some() && !ws.exists(&f.path) {
+        return ws.resolve_new(&f.path, None);
+    }
+    if (f.remove || f.rename_to.is_some()) && ws.is_link(&f.path) {
+        return Err(format!("{}: a symbolic link. Use a shell command", f.path));
+    }
+    ws.resolve_edit(&f.path)
+}
+
+fn write_all(ws: &Workspace, ready: &[Ready]) -> Result<(), String> {
+    for (i, r) in ready.iter().enumerate() {
+        let Err(e) = write(ws, r) else { continue };
+        let undo = ready[..i].iter().rev().filter_map(|r| undo(ws, r).err());
+        let left: Vec<String> = undo.collect();
+        return Err(if left.is_empty() {
+            format!("REJECTED: nothing written, in all files\n{e}")
+        } else {
+            let left = left.join("; ");
+            format!("FAILED: {e}\nsome files keep the new state: {left}")
+        });
+    }
+    Ok(())
+}
+
+fn write(ws: &Workspace, r: &Ready) -> Result<(), String> {
+    match &r.action {
+        Action::Nothing => Ok(()),
+        Action::Write { old, new } => ws.replace(&r.path, old, new),
+        Action::Create { new } => ws.create(&r.path, new),
+        Action::Remove { old } => ws.remove(&r.path, old),
+        Action::Move { to, old, new } => {
+            if old.version != new.version {
+                ws.replace(&r.path, old, new)?;
+            }
+            let moved = ws.rename(&r.path, to, new);
+            if moved.is_err() && old.version != new.version {
+                ws.replace(&r.path, new, old)?;
+            }
+            moved
+        }
+    }
+}
+
+fn undo(ws: &Workspace, r: &Ready) -> Result<(), String> {
+    match &r.action {
+        Action::Nothing => Ok(()),
+        Action::Write { old, new } => ws.replace(&r.path, new, old),
+        Action::Create { new } => ws.remove(&r.path, new),
+        Action::Remove { old } => ws.create(&r.path, old),
+        Action::Move { to, old, new } => {
+            ws.rename(to, &r.path, new)?;
+            if old.version != new.version {
+                ws.replace(&r.path, new, old)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+fn prepare(
+    ws: &Workspace,
+    path: PathBuf,
+    to: Option<PathBuf>,
+    f: &FileEdit,
+    broken: bool,
+) -> Result<Ready, String> {
+    let done = |path, action, report| Ready {
+        path,
+        action,
+        known: None,
+        report,
+    };
+    if let Some(text) = &f.create {
+        let new = Arc::new(Doc::new(text.clone(), &path));
+        if !broken {
+            syntax(&Doc::new(String::new(), &path), &new)?;
+        }
+        let report = format!("{} created", title(ws, &path, &new));
+        return Ok(done(path, Action::Create { new }, report));
+    }
+    if let (Some(version), false) = (&f.restore, path.exists()) {
+        let new = known(ws, &path, version)?;
+        let report = format!("{} restored", title(ws, &path, &new));
+        return Ok(done(path, Action::Create { new }, report));
+    }
+    let old = ws.load(&path)?;
+    let proof = proof(ws, &path, &old, f.version.as_deref())?;
+    let is_current = matches!(proof, Proof::Current);
+    let needs = |what: &str| {
+        let hint = "The file changed after yours, or you sent none: read it";
+        let note = unseen(&proof, &old);
+        format!("{what} needs the current `version`. {hint}{note}")
+    };
+    if let Some(version) = &f.restore {
+        if !is_current {
+            return Err(needs("`restore`"));
+        }
+        let new = known(ws, &path, version)?;
+        let report = format!("{} restored", title(ws, &path, &new));
+        return Ok(done(path, Action::Write { old, new }, report));
+    }
+    if f.remove {
+        if !is_current {
+            return Err(needs("`remove`"));
+        }
+        let version = old.version;
+        let report = format!("{} removed (was @{version:08x})", ws.show(&path));
+        return Ok(done(path, Action::Remove { old }, report));
+    }
+    if to.is_some() && !is_current {
+        return Err(needs("`rename_to`"));
+    }
+    let changes = match f.edits.is_empty() {
+        true => Vec::new(),
+        false => plan(&old, &proof, &f.edits).map_err(|e| e + &unseen(&proof, &old))?,
+    };
+    let (text, spans) = apply(&old, &changes);
+    let new = Arc::new(Doc::after(&old, &text, &changes, &path));
+    if !broken {
+        syntax(&old, &new)?;
+    }
+    let moved = changes.iter().filter_map(|c| Some((c.index, c.moved?)));
+    let moved: BTreeMap<_, _> = moved.collect();
+    let name = ws.show(&path);
+    if let Some(to) = to {
+        let places = places(&new, &changes, &spans, &moved);
+        let head = title(ws, &to, &new);
+        let report = format!("{head} renamed from {name}{places}");
+        return Ok(done(path, Action::Move { to, old, new }, report));
+    }
+    let (known, report) = match &proof {
+        Proof::Current if new.version == old.version => {
+            (None, format!("{} no change", title(ws, &path, &new)))
+        }
+        Proof::Current => {
+            let head = format!("{} (was @{:08x})", title(ws, &path, &new), old.version);
+            (None, head + &places(&new, &changes, &spans, &moved))
+        }
+        // The new version must not say that the caller knows the work of others.
+        // It is the version that the caller has seen, plus the edits of the caller.
+        Proof::Snapshot(seen) => {
+            let own = plan(seen, &Proof::Current, &f.edits)?;
+            let (text, spans) = apply(seen, &own);
+            let known = Arc::new(Doc::after(seen, &text, &own, &path));
+            let head = format!("{} (was @{:08x})", title(ws, &path, &known), seen.version);
+            let report = head + &places(&known, &own, &spans, &moved) + &unseen(&proof, &old);
+            (Some(known), report)
+        }
+        Proof::ChecksumOnly => {
+            let head = format!("{name} changed. No known `version`: read before the next edit");
+            (None, head + &places(&new, &changes, &spans, &moved))
+        }
+    };
+    let action = match old.version == new.version {
+        true => Action::Nothing,
+        false => Action::Write { old, new },
+    };
+    Ok(Ready {
+        path,
+        action,
+        known,
+        report,
+    })
+}
+
+fn known(ws: &Workspace, path: &Path, version: &str) -> Result<Arc<Doc>, String> {
+    let version = parse_version(version)?;
+    ws.snapshot(path, version)
+        .ok_or(format!("version {version:08x} is not known"))
+}
+
+fn preview(ws: &Workspace, r: &Ready) -> String {
+    let name = ws.show(&r.path);
+    let lines = |old: &Doc, new: &Doc| -> String {
+        let all = diff_lines(old, new, true);
+        all.iter().map(|l| format!("\n{l}")).collect()
+    };
+    let what = match &r.action {
+        Action::Nothing => ": no change".to_string(),
+        Action::Write { old, new } => lines(old, new),
+        Action::Create { new } => format!(": create, {} lines", new.lines.len()),
+        Action::Remove { old } => format!(": remove, {} lines", old.lines.len()),
+        Action::Move { to, old, new } => {
+            format!(": rename to {}{}", ws.show(to), lines(old, new))
+        }
+    };
+    format!("dry run, nothing written: {name}{what}")
+}
+
+const MAX_UNSEEN: usize = 8;
+
+/// The changes after the version that the caller has seen.
+pub fn unseen(proof: &Proof, cur: &Doc) -> String {
+    let Proof::Snapshot(seen) = proof else {
+        return String::new();
+    };
+    let mut names: Vec<String> = Vec::new();
+    for op in capture_diff_slices(Algorithm::Myers, &seen.hashes(), &cur.hashes()) {
+        let (doc, lines) = match op {
+            DiffOp::Equal { .. } => continue,
+            DiffOp::Delete { .. } => (&**seen, op.old_range()),
+            _ => (cur, op.new_range()),
+        };
+        for i in lines.filter(|i| !doc.line(*i).trim().is_empty()) {
+            let symbol = doc.parsed().and_then(|p| p.enclosing(i));
+            let name = match symbol {
+                Some(s) => s.full_name(),
+                None if matches!(op, DiffOp::Delete { .. }) => "deleted lines".to_string(),
+                None => format!("line {}", i + 1),
+            };
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    if names.is_empty() {
+        return String::new();
+    }
+    let more = match names.len().saturating_sub(MAX_UNSEEN) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    names.truncate(MAX_UNSEEN);
+    format!(
+        "\nchanged after your version: {}{more}. Read this with `since` before you edit there",
+        names.join(", ")
+    )
+}
+
+const MAX_PLACES: usize = 12;
+
+/// One line for each edit, in the sequence of the request.
+fn places(
+    new: &Doc,
+    changes: &[Change],
+    spans: &[Range<usize>],
+    moved: &BTreeMap<usize, (usize, usize)>,
+) -> String {
+    let mut all: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for (c, span) in changes.iter().zip(spans) {
+        let place = match c.op {
+            Op::Delete => "deleted".to_string(),
+            _ if new.lines.is_empty() => "empty file".to_string(),
+            _ => {
+                let joined = c.op == Op::InsertAfter
+                    && span.start > 0
+                    && !new.text[..span.start].ends_with('\n');
+                let start = span.start + if joined { new.eol().len() } else { 0 };
+                let first = new.line_at(start).min(new.lines.len() - 1);
+                let last = new
+                    .line_at(span.end.max(start + 1) - 1)
+                    .min(new.lines.len() - 1);
+                new.anchor(first, last + 1)
+            }
+        };
+        let moved = moved.get(&c.index);
+        let moved = moved.map_or(String::new(), |(a, b)| format!(" (moved {a} -> {b})"));
+        let list = all.entry(c.index).or_default();
+        let place = place + &moved;
+        if list.last() != Some(&place) {
+            list.push(place);
+        }
+    }
+    all.iter()
+        .map(|(i, list)| {
+            let more = match list.len().saturating_sub(MAX_PLACES) {
+                0 => String::new(),
+                n => format!(" and {n} more"),
+            };
+            let shown = &list[..list.len().min(MAX_PLACES)];
+            format!("\n{} {}{more}", i + 1, shown.join(" "))
+        })
+        .collect()
+}
+
+fn syntax(old: &Doc, new: &Doc) -> Result<(), String> {
+    let (Some(before), Some(after)) = (old.parsed(), new.parsed()) else {
+        return Ok(());
+    };
+    if after.errors.len() <= before.errors.len() {
+        return Ok(());
+    }
+    let is_old = |line: usize| {
+        let hash = new.lines.get(line - 1).map(|l| l.hash);
+        let mut known = before.errors.iter();
+        known.any(|e| old.lines.get(e.line - 1).map(|l| l.hash) == hash)
+    };
+    let mut fresh: Vec<_> = after.errors.iter().filter(|e| !is_old(e.line)).collect();
+    if fresh.is_empty() {
+        fresh = after.errors.iter().collect();
+    }
+    let list: Vec<_> = fresh
+        .iter()
+        .take(3)
+        .map(|e| format!("line {}:{} of the result: {}", e.line, e.column, e.what))
+        .collect();
+    Err(format!("new syntax error: {}", list.join("; ")))
+}
