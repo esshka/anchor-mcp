@@ -13,6 +13,7 @@ Stack: Rust, `rmcp`, `tree-sitter`. `docs/decisions/` gives the reasons.
 | `src/` | The library and the `anchor` binary. |
 | `tests/` | The integration tests. |
 | `bench/` | The latency, rebase, and token benchmarks, and their results. |
+| `integrations/` | The instructions that users copy for Codex and Claude Code. |
 | `docs/DESIGN.md` | The protocol: anchors, proof, rebase, edits, output formats. |
 | `docs/ARCHITECTURE.md` | The modules, the data flow, the limits, and the glossary. |
 | `docs/RESEARCH.md` | The study of Hashline and TrueLine, and the changes to the first plan. |

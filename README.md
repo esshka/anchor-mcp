@@ -26,13 +26,15 @@ This installs the binary `anchor`.
 codex mcp add anchor -- anchor mcp
 ```
 
-Then copy [`integrations/codex/AGENTS.md`](integrations/codex/AGENTS.md) to your `AGENTS.md`, so that Codex prefers these tools.
-
 **Claude Code:**
 
 ```sh
-claude mcp add anchor -- anchor mcp
+claude mcp add --scope user anchor -- anchor mcp
 ```
+
+`--scope user` makes it available in all your projects.
+
+**For the two:** copy [`integrations/instructions.md`](integrations/instructions.md) to your `AGENTS.md` or `CLAUDE.md`, so that the agent prefers these tools.
 
 **Other clients:** use the command `anchor` with the argument `mcp`.
 

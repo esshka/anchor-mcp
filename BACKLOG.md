@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-019`
+**Next ID:** `BL-020`
 
 ## Active Items
 
@@ -82,7 +82,7 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Scope:**
   - `bench/`. It costs API money.
 - **Acceptance Criteria:**
-  - When the test runs, it compares full Codex sessions with each tool.
+  - When the test runs, it compares full Codex and Claude Code sessions with each tool.
 
 ### BL-017: Keep snapshots on the disk
 
@@ -306,6 +306,23 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
   - When the benchmark runs, it reports latency, rebase results, and tokens for the same tasks in each tool.
 - **Approval:** The user approved the plan on 2026-12-22.
 - **Result:** `bench/RESULTS.md`. All final files were correct in each tool.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-019: Integrate with Claude Code
+
+- **ID:** BL-019
+- **Title:** Integrate with Claude Code
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `DOCS`
+- **Goal:** Let Claude Code use the server with one command, as Codex does.
+- **Scope:**
+  - `README.md`, `integrations/`. The server does not change.
+- **Acceptance Criteria:**
+  - When a user runs `claude mcp add`, `claude mcp list` shows the server.
+- **Approval:** The user asked for this item on 2026-12-22.
+- **Result:** Manual check of `claude mcp add` and `claude mcp list` with Claude Code 2.1.354 in a temporary `CLAUDE_CONFIG_DIR`. The user configuration did not change. Limit: Claude Code did not do its connection check, because the folder was not trusted. `mcp_session_over_stdio` tests the protocol. A session with a model is `BL-016`.
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 

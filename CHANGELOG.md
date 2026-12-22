@@ -18,3 +18,4 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - Add `anchor_diff` for changed symbols against a Git revision. [BL-008]
 - Add the MCP server `anchor mcp` and the CLI commands. [BL-009]
 - Add the setup and the agent instructions for Codex. [BL-010]
+- Add the setup and the agent instructions for Claude Code. [BL-019]
