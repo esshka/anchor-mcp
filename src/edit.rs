@@ -1,12 +1,14 @@
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
+use regex::Regex;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::anchor::{Anchor, Place, Pos, parse_anchor};
 use crate::clojure;
 use crate::doc::Doc;
+use crate::flow::steps;
 use crate::lang::{Lang, Parsed, Splice, Symbol};
 use crate::locate::{aligned, only, relocate};
 
@@ -127,7 +129,7 @@ fn lines<'a>(
             if same_place(old, start, end, cur, new_start) {
                 Ok(at(new_start))
             } else {
-                Err("stale: equal lines are now at a different place in the code".into())
+                Err("stale: equal lines are now at a different place in the code, or under a different condition".into())
             }
         }
         // An older snapshot is not used here. The caller can mean a newer read of the same text.
@@ -171,6 +173,16 @@ fn same_place(old: &Doc, start: usize, end: usize, new: &Doc, new_start: usize) 
         .flatten()
         .any(|n| copied(old, new, n))
     {
+        return false;
+    }
+    let branch = |d: &Doc, a: usize, b: usize| {
+        let bytes = d.lines[a].start..d.lines[b - 1].end;
+        let code = &d.text[bytes.clone()];
+        let first = bytes.start + code.len() - code.trim_start().len();
+        let last = first + code.trim().len();
+        Some(steps(d.parsed()?.root(), &d.text, first..last))
+    };
+    if branch(old, start, end) != branch(new, new_start, new_start + end - start) {
         return false;
     }
     let region = |d: &Doc| {
@@ -415,17 +427,22 @@ fn substitute(cur: &Doc, edit: &Edit, at: &Found, index: usize) -> Result<Vec<Ch
         }
         scope.end = scope.end.min(s.node.end);
     }
-    let is_clojure = cur.lang == Some(Lang::Clojure);
-    let plain = |c: char| c.is_alphanumeric() || c == '_';
-    let before = |c| plain(c) || is_clojure && clojure::is_word(c);
-    let after = |c| plain(c) || is_clojure && clojure::is_word_after(c);
-    let first = find.chars().next().is_some_and(before);
-    let last = find.chars().next_back().is_some_and(after);
+    let first = find
+        .chars()
+        .next()
+        .is_some_and(|c| starts_name(c, cur.lang));
+    let last = continues_name(
+        &find[find.char_indices().next_back().map_or(0, |(i, _)| i)..],
+        cur.lang,
+    );
     let mut spans: Vec<Range<usize>> = cur.text[scope.clone()]
         .match_indices(&find)
         .map(|(i, _)| scope.start + i..scope.start + i + find.len())
-        .filter(|s| !(first && cur.text[..s.start].chars().next_back().is_some_and(before)))
-        .filter(|s| !(last && cur.text[s.end..].chars().next().is_some_and(after)))
+        .filter(|s| {
+            let before = cur.text[..s.start].chars().next_back();
+            !(first && before.is_some_and(|c| starts_name(c, cur.lang)))
+        })
+        .filter(|s| !(last && continues_name(&cur.text[s.end..], cur.lang)))
         .collect();
     if let Some(shared) = at.symbol.and_then(|s| s.shared.as_ref()) {
         let is_in = |parts: &[Range<usize>], s: &Range<usize>| {
@@ -457,6 +474,34 @@ fn substitute(cur: &Doc, edit: &Edit, at: &Found, index: usize) -> Result<Vec<Ch
         return Err("`find` does not occur there as a whole word".into());
     }
     Ok(changes)
+}
+
+/// `\w` also has the marks and joiners that a name can have after its first letter.
+fn in_name(c: char) -> bool {
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w").expect("a valid pattern"));
+    c.is_alphanumeric() || c == '_' || !c.is_ascii() && WORD.is_match(c.encode_utf8(&mut [0; 4]))
+}
+
+fn is_script(lang: Option<Lang>) -> bool {
+    matches!(lang, Some(Lang::Js | Lang::Ts | Lang::Tsx))
+}
+
+/// True if this character before a word makes it a different name: `$foo`, `#foo`, `@foo`.
+fn starts_name(c: char, lang: Option<Lang>) -> bool {
+    in_name(c)
+        || is_script(lang) && matches!(c, '$' | '#')
+        || lang == Some(Lang::Ruby) && matches!(c, '$' | '@')
+        || lang == Some(Lang::Clojure) && clojure::is_word(c)
+}
+
+/// True if this text after a word makes it a different name: `foo$bar`, or in Ruby `foo!`.
+fn continues_name(rest: &str, lang: Option<Lang>) -> bool {
+    let mut chars = rest.chars();
+    let Some(c) = chars.next() else { return false };
+    in_name(c)
+        || is_script(lang) && c == '$'
+        || lang == Some(Lang::Clojure) && clojure::is_word_after(c)
+        || lang == Some(Lang::Ruby) && (c == '?' || c == '!' && chars.next() != Some('='))
 }
 
 /// Symbol edits replace full lines, so no other code can be on them.

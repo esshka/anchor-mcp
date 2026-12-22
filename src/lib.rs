@@ -5,6 +5,7 @@ pub mod deny;
 pub mod diff;
 pub mod doc;
 pub mod edit;
+pub mod flow;
 pub mod lang;
 pub mod locate;
 pub mod mcp;

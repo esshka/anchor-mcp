@@ -1,0 +1,177 @@
+//! A line keeps its place in `if`, `match`, loops, and `try`.
+mod common;
+use common::Bed;
+use serde_json::json;
+
+const MOVED: [&str; 3] = ["prepare", "submit", "finish"];
+
+/// Fills `A` and `B`, which stand alone on their lines, with calls.
+fn fill(text: &str, a: &[&str], b: &[&str]) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let calls = match line.trim() {
+            "A" => a,
+            "B" => b,
+            _ => {
+                out += &format!("{line}\n");
+                continue;
+            }
+        };
+        let indent = &line[..line.len() - 1];
+        for c in calls {
+            out += &format!("{indent}{c}()\n");
+        }
+    }
+    out
+}
+
+/// Edits the line `submit()` of `old` after a different agent wrote `new`.
+fn edit(file: &str, old: &str, new: &str) -> (Result<String, String>, String) {
+    let b = Bed::new(&[(file, old)]);
+    let row = old.lines().position(|l| l.trim() == "submit()").unwrap() + 1;
+    let (v, at) = (b.version(file), b.at(file, row));
+    b.write(file, new);
+    let line = old
+        .lines()
+        .nth(row - 1)
+        .unwrap()
+        .replace("submit", "simulate");
+    let edits = json!([{"op": "replace", "at": at, "text": line}]);
+    let p = json!({"path": file, "version": v, "edits": edits, "dry_run": false});
+    (b.edit(p), b.text(file))
+}
+
+const CASES: [(&str, &str); 16] = [
+    (
+        "a.rs",
+        "fn go(t: bool) {\n    if t {\n        A\n    } else {\n        B\n    }\n}\n",
+    ),
+    (
+        "b.rs",
+        "fn go(t: u8) {\n    match t {\n        1 => {\n            A\n        }\n        2 => {\n            B\n        }\n        _ => {}\n    }\n}\n",
+    ),
+    (
+        "c.rs",
+        "fn go(t: u8) {\n    while t {\n        A\n    }\n    loop {\n        B\n    }\n}\n",
+    ),
+    (
+        "a.go",
+        "package a\n\nfunc a(t bool) {\n\tif t {\n\t\tA\n\t} else {\n\t\tB\n\t}\n}\n",
+    ),
+    (
+        "b.go",
+        "package a\n\nfunc a(t int) {\n\tswitch t {\n\tcase 1:\n\t\tA\n\tdefault:\n\t\tB\n\t}\n}\n",
+    ),
+    (
+        "c.go",
+        "package a\n\nfunc a(t int) {\n\tselect {\n\tcase <-x:\n\t\tA\n\tcase <-y:\n\t\tB\n\t}\n}\n",
+    ),
+    (
+        "a.ts",
+        "function a(t) {\n  if (t) {\n    A\n  } else {\n    B\n  }\n}\n",
+    ),
+    (
+        "b.js",
+        "function a(t) {\n  switch (t) {\n    case 1:\n      A\n      break\n    case 2:\n      B\n      break\n  }\n}\n",
+    ),
+    (
+        "c.js",
+        "function a(t) {\n  try {\n    A\n  } catch (e) {\n    B\n  }\n}\n",
+    ),
+    (
+        "d.js",
+        "function a(t) {\n  if (t) {\n    A\n  } else if (u) {\n    B\n  }\n}\n",
+    ),
+    (
+        "a.py",
+        "def a(t):\n    if t:\n        A\n    else:\n        B\n",
+    ),
+    (
+        "b.py",
+        "def a(t):\n    if t:\n        x()\n    elif u:\n        A\n    elif v:\n        B\n",
+    ),
+    (
+        "c.py",
+        "def a(t):\n    try:\n        A\n    except E:\n        B\n",
+    ),
+    (
+        "a.rb",
+        "def a(t)\n  if t\n    A\n  else\n    B\n  end\nend\n",
+    ),
+    (
+        "b.rb",
+        "def a(t)\n  case t\n  when 1\n    A\n  when 2\n    B\n  end\nend\n",
+    ),
+    (
+        "c.rb",
+        "def a(t)\n  begin\n    A\n  rescue E\n    B\n  ensure\n    z()\n  end\nend\n",
+    ),
+];
+
+#[test]
+fn a_line_does_not_move_to_a_different_branch() {
+    for (file, text) in CASES {
+        for (from, to) in [
+            (
+                fill(text, &MOVED, &["save"]),
+                fill(text, &["check"], &MOVED),
+            ),
+            (
+                fill(text, &["save"], &MOVED),
+                fill(text, &MOVED, &["check"]),
+            ),
+        ] {
+            let (result, after) = edit(file, &from, &to);
+            let e = result.expect_err(file);
+            assert!(e.contains("stale"), "{file}: {e}");
+            assert_eq!(after, to);
+        }
+    }
+}
+
+#[test]
+fn a_line_in_the_same_branch_still_moves() {
+    for (file, text) in CASES {
+        let old = fill(text, &MOVED, &["save"]);
+        // More lines in both branches. For Go, the first line stays the package.
+        let new = fill(
+            text,
+            &["log", "prepare", "submit", "finish", "log"],
+            &["load", "save"],
+        );
+        let (result, after) = edit(file, &old, &new);
+        let out = result.expect(file);
+        assert!(out.contains("(moved "), "{file}: {out}");
+        assert_eq!(after, new.replacen("submit()", "simulate()", 1), "{file}");
+    }
+}
+
+#[test]
+fn a_changed_condition_makes_the_line_stale() {
+    for (file, text, condition, other) in [
+        ("a.rs", CASES[0].1, "if t ", "if !t "),
+        ("b.rs", CASES[1].1, "1 =>", "3 =>"),
+        ("a.ts", CASES[6].1, "(t) {\n    A", "(!t) {\n    A"),
+        ("a.py", CASES[10].1, "if t:", "if not t:"),
+        ("a.rb", CASES[13].1, "if t", "unless t"),
+        (
+            "m.rb",
+            "def a(t)\n  [\n    A\n  ].x if t\nend\n",
+            "if t",
+            "if u",
+        ),
+        (
+            "w.js",
+            "function a(t) {\n  do {\n    A\n  } while (t)\n}\n",
+            "while (t)",
+            "while (u)",
+        ),
+    ] {
+        let old = fill(text, &MOVED, &["save"]);
+        let new = fill(&text.replace(condition, other), &MOVED, &["save"]);
+        assert_ne!(old, new, "{file}");
+        let (result, after) = edit(file, &old, &new);
+        assert!(result.expect_err(file).contains("stale"));
+        assert_eq!(after, new);
+    }
+}

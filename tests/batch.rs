@@ -158,3 +158,65 @@ fn bad_substitutes_are_rejected() {
     ))
     .unwrap_err();
 }
+
+#[test]
+fn substitute_knows_the_names_of_each_language() {
+    for (file, before, find, after) in [
+        (
+            "a.js",
+            "let foo = 1, $foo = 2, foo$bar = 3, foo_ = 4, foo1 = 5;\n",
+            "foo",
+            "let next = 1, $foo = 2, foo$bar = 3, foo_ = 4, foo1 = 5;\n",
+        ),
+        (
+            "a.ts",
+            "class A { #foo = 1; foo = 2; f() { return `${foo}` + this.#foo; } }\n",
+            "foo",
+            "class A { #foo = 1; next = 2; f() { return `${next}` + this.#foo; } }\n",
+        ),
+        // A combining mark, and a joiner.
+        (
+            "b.js",
+            "let foo = 1, foo\u{301} = 2, foo\u{200d}a = 3;\n",
+            "foo",
+            "let next = 1, foo\u{301} = 2, foo\u{200d}a = 3;\n",
+        ),
+        (
+            "c.js",
+            "$foo = a$foo + $foo;\n",
+            "$foo",
+            "next = a$foo + next;\n",
+        ),
+        (
+            "a.py",
+            "foo = 1\nfoo\u{301} = 2\n",
+            "foo",
+            "next = 1\nfoo\u{301} = 2\n",
+        ),
+        (
+            "a.rb",
+            "save; save!; save?; @save = 1; @@save = 2; $save = 3; save!=1; x.save\n",
+            "save",
+            "next; save!; save?; @save = 1; @@save = 2; $save = 3; next!=1; x.next\n",
+        ),
+        (
+            "b.rb",
+            "save; save!; @save\n",
+            "save!",
+            "save; next; @save\n",
+        ),
+        ("c.rb", "@save; @@save\n", "@save", "next; @@save\n"),
+        // Text and other languages: `$` is not a part of a name.
+        ("a.txt", "$foo foo! x.foo\n", "foo", "$next next! x.next\n"),
+    ] {
+        // The full file, a line.
+        for whole in [true, false] {
+            let b = Bed::new(&[(file, before)]);
+            let at = if whole { "*".into() } else { b.at(file, 1) };
+            let edit = json!({"op": "substitute", "at": at, "find": find, "text": "next"});
+            b.edit(json!({"path": file, "version": b.version(file), "edits": [edit], "allow_syntax_errors": true}))
+                .unwrap();
+            assert_eq!(b.text(file), after);
+        }
+    }
+}

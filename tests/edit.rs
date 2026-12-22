@@ -182,7 +182,7 @@ fn dry_run_and_restore() {
             .unwrap_err()
             .contains("current `version`")
     );
-    let now = b.version("a.txt");
+    b.write("a.txt", "one\n2\n");
     b.edit(undo(&now)).unwrap();
     assert_eq!(b.text("a.txt"), "1\n2\n");
 }

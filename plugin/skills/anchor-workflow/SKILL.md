@@ -86,7 +86,7 @@ An entry in `files` can have one of these in place of `edits`. Put them in the s
 
 Details that cause errors:
 
-- **`substitute` changes each occurrence in `at`, also in comments and strings.** It matches whole words only: `line` does not match `newline`. Use a longer `find` or a smaller `at` to change only one.
+- **`substitute` changes each occurrence in `at`, also in comments and strings.** It matches whole words only: `line` does not match `newline`, and in JavaScript or Ruby `foo` does not match `$foo` or `@foo`: they need their own edit. Use a longer `find` or a smaller `at` to change only one.
 - **A symbol includes the comments, attributes, and decorators directly above it.** `replace` replaces them too, so send them again if they must stay. `replace_body` does not touch them.
 - **In Python, the docstring is part of the body.** Include it in `replace_body`.
 - **In Ruby, the `rescue` and `ensure` parts are in the body.** Send them again if they must stay. A method with `=` in place of `end` has no body: use `replace`.
@@ -121,7 +121,7 @@ Nothing was written, so the file is safe. Read the reason:
 
 - To see what changed since your last output: `anchor_read` with `since: "<your version>"`. It returns only the changed lines, not the file. If the answer says `incomplete`, you have not seen the changes: repeat the call with the `budget` that it gives.
 - To check old anchors: `anchor_verify`.
-- To undo your last edit: `anchor_edit` with the current `version` and `restore: "<was version>"`. It works while the server runs. It replaces the full file: if others changed the file after your edit, do not use it, because it removes their work too. Correct your edit in place of that.
+- To undo your last edit: `anchor_edit` with the current `version` and `restore: "<was version>"`. It works while the server runs. To undo more edits, go back one edit in each call. If others changed the file after your edit, it is rejected, because it would remove their work: correct your code with `edits`.
 
 ## Rename a symbol
 

@@ -107,6 +107,137 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Completed:** 2026-12-22
 - **Version:** Unreleased
 
+### BL-031: Distinguish undo from restoring a snapshot
+
+- **ID:** BL-031
+- **Title:** Distinguish undo from restoring a snapshot
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Prevent an ordinary undo from removing another writer's changes.
+- **Scope:**
+  - `src/ops.rs` in `restore`, `tests/edit.rs` in `dry_run_and_restore`, `plugin/skills/`, `docs/DESIGN.md`.
+- **Reproduction:**
+  1. Read `initial\n` in a text file as V1. Replace it with `our change` to produce V2.
+  2. Append `other change\n` externally and read the new version V3.
+  3. Send `anchor_edit` with `version` V3 and `restore` V1. The file reverts to V1 and loses both changes.
+- **Acceptance Criteria:**
+  - When the current file still equals the recorded result V2, undo restores its immediate predecessor V1.
+  - When the file has advanced to V3, ordinary undo refuses to erase the external change even after a fresh read. Any arbitrary snapshot restore requires a distinct, explicit request.
+  - When a snapshot is unavailable or the caller requests a dry run, no write occurs. The skill and protocol describe the same behavior.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `tests/undo.rs`: `an_undo_goes_back_one_edit_at_a_time` and `an_undo_keeps_the_work_of_others`, also after a fresh read and in dry runs. Difference: there is no request for the restore of any older version. A caller can write the text with `edits`. After a rename, an undo of the edits in the same call is not possible, as before.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-057: Preserve file permissions during rollback and restore
+
+- **ID:** BL-057
+- **Title:** Preserve file permissions during rollback and restore
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Keep executable and private file modes across removal and recovery.
+- **Scope:**
+  - `src/batch.rs` in `undo` and `prepare`, `src/store.rs`, `tests/files.rs`, `docs/DESIGN.md`. The current protocol documents default permissions on recreation.
+- **Reproduction:**
+  1. On Unix, create `run.sh` with mode `0755` under umask `022`. Read it and submit three ordered file entries to remove it, create a file `dir` and create `dir/sub`.
+  2. After the third entry fails, inspect the script. Its contents return but its mode is `0644`.
+  3. Separately set the mode to `0700`, remove the script and restore its saved version. The restored file also has mode `0644`.
+- **Acceptance Criteria:**
+  - When a later write fails after removal, rollback restores bytes and permission bits. Exercise a forced write failure even if BL-063 rejects the original plan earlier.
+  - When a user restores a removed file, the original mode survives. Tests cover `0755`, `0700` and `0600`. New files still respect the umask. Update the documented behavior.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `a_file_that_comes_back_keeps_its_mode` tests `0755`, `0700`, and `0600`, after an error and after `restore`, and a new file at the same path. Limit: if a different program removed the file, `restore` gives the default permissions.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-058: Distinguish case-only renames from existing symbolic links
+
+- **ID:** BL-058
+- **Title:** Distinguish case-only renames from existing symbolic links
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Preserve existing destination entries when both paths resolve to the same file.
+- **Scope:**
+  - `src/store.rs` in `resolve_new` and `rename`, `tests/files.rs`. Related to BL-051.
+- **Reproduction:**
+  1. In a temporary workspace create `orig.txt` containing `Hi` and a symbolic link `alias.txt` pointing to `orig.txt`.
+  2. Read the source version and request `rename_to: "alias.txt"`. The original name disappears and a regular file replaces the link.
+- **Acceptance Criteria:**
+  - When the destination is a symbolic link, preview and commit reject the move. The source bytes, link type and link target stay intact.
+  - When only the case of the name of one directory entry changes, the supported rename still works. Test both cases on applicable file systems.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `a_rename_does_not_replace_a_link` tests a symbolic link, a hard link, and a change of the case only.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-060: Verify control-flow context during line relocation
+
+- **ID:** BL-060
+- **Title:** Verify control-flow context during line relocation
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Avoid silently transferring an edit to a branch that executes under the opposite condition.
+- **Scope:**
+  - `src/edit.rs` in `same_place`, `src/lang.rs`, `tests/audit.rs`. Related to BL-025 and BL-044.
+- **Reproduction:**
+  1. Write `fn go(test: bool) {\n    if test {\n        prepare();\n        submit();\n        finish();\n    } else {\n        save();\n    }\n}\n` to `branch.rs`. Save the line 4 anchor and version.
+  2. Externally replace the three statements in the true branch with `validate();`. Put the original three lines in the else branch in place of `save();`.
+  3. Replace the original line 4 with `        simulate();` using the old version. Anchor moves the edit to line 6 inside the else branch.
+- **Acceptance Criteria:**
+  - When control-flow ownership changes, automatic verification and editing reject the stale target or require an explicit fresh selection. Include opposite branches and different match arms.
+  - When only unrelated lines move and branch identity remains clear, a unique target still relocates. Record ambiguous cases separately in the relocation tests.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `tests/flow.rs` tests 16 cases in Rust, Go, TypeScript, JavaScript, Python, and Ruby in both directions, the same cases with unrelated new lines, and changed conditions. The benchmark relocates 99.6% in valid code, as before, and finds no wrong place. Limits: two branches with equal conditions, and two closures, are not different.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-061: Respect language-specific identifier boundaries in substitute
+
+- **ID:** BL-061
+- **Title:** Respect language-specific identifier boundaries in substitute
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Keep whole-word edits from rewriting other valid identifiers.
+- **Scope:**
+  - `src/edit.rs` in `substitute`, `src/lang.rs`, `tests/batch.rs`.
+- **Reproduction:**
+  1. Write `let foo = 1, $foo = 2, foo$bar = 3;\n` to `a.js` and read the version.
+  2. Apply `{"op":"substitute","at":"*","find":"foo","text":"next"}`. The result contains `next`, `$next` and `next$bar`.
+- **Acceptance Criteria:**
+  - When the file is JavaScript or TypeScript, only the standalone `foo` changes. Cover leading and embedded dollar signs, underscores, digits and valid Unicode identifier continuations.
+  - When the caller selects a file, a symbol or a line, the same identifier rules apply. Literal substitutions containing punctuation still work.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `substitute_knows_the_names_of_each_language` tests a full file and a line in JavaScript, TypeScript, Python, Ruby, and text. A symbol uses the same code. Limit: in Ruby, `save` matches in `save=`.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
+### BL-062: Separate virtual snapshots from restorable file versions
+
+- **ID:** BL-062
+- **Title:** Separate virtual snapshots from restorable file versions
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `BUG`
+- **Goal:** Keep a caller's reconstructed view out of the history of actual disk states.
+- **Scope:**
+  - `src/batch.rs` in `prepare` and `known`, `src/store.rs`, `tests/unseen.rs`, `docs/DESIGN.md`. Related to BL-030 and BL-031.
+- **Reproduction:**
+  1. Read `x.rs` containing `fn first() {}\nfn second() { a(); }\n`. Change `a();` to `b();` externally.
+  2. Replace the body of `first` with `hello();` using the old version. Save the returned virtual version V. Read the complete delta since V to obtain the disk version D.
+  3. Send `version: D` and `restore: V` for this file. Anchor writes a combination that never existed on disk and discards `b();`.
+- **Acceptance Criteria:**
+  - When a version exists only as a virtual snapshot, ordinary restore rejects it for existing and missing files. Verification, rebase and delta reads can still use it.
+  - When a snapshot represents a real observed or committed state, restoration follows the documented rules. Preserve that distinction if the same bytes also occur in a virtual snapshot.
+- **Approval:** The user approved this item on 2026-12-22.
+- **Result:** `a_text_that_was_never_on_the_disk_is_not_restored` tests an existing file, a missing file, a delta from such a text, and the same text on the disk later.
+- **Completed:** 2026-12-22
+- **Version:** Unreleased
+
 ## Archive Index
 
 | Version | Date | Items | IDs | File |

@@ -63,7 +63,7 @@ Symbol names work in Rust, Go, TypeScript, JavaScript, Python, Ruby, and Clojure
 | If the code moved | Follows it, if it is in the same function and the code around it agrees | Rejects, and asks for a new read | Rejects, and asks for a new read |
 | New syntax errors | Rejected before the write | Not checked | Not checked |
 | How it writes | Atomic, always with a lock | Directly, lock optional | Atomic, no lock |
-| Undo an edit | Yes, for the full file, while the server runs | No | No |
+| Undo an edit | Yes, one edit at a time, while the server runs | No | No |
 | File outline | 7 languages | No | 19 languages |
 | Diff by symbol | Yes | No | Yes |
 | Read only what changed | Yes | No | No |
@@ -172,7 +172,7 @@ The rules apply immediately. [The Claude Code documentation](https://code.claude
 - Anchor can read files such as `.env` below its start directory, unless a rule blocks them. See [Block files](#block-files).
 - It works with UTF-8 text files up to 10 MB. Use a shell command for binary files and for directories.
 - It does not change files in `.git` or the Claude settings, which have the deny rules.
-- `restore` writes an old version of the full file back. It also removes later changes of others in that file.
+- `restore` undoes only the last edit of a file. If others changed the file after it, Anchor refuses, so their work stays.
 - If an agent reads only a part of a file, Anchor cannot know that it did not see the rest.
 - The syntax check does not check types or behavior.
 

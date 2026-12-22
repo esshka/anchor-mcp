@@ -341,3 +341,28 @@ fn a_failed_move_gives_the_old_text_back() {
         assert!(!locked.join("a.rs").exists());
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_rename_does_not_replace_a_link() {
+    let b = Bed::new(&[("orig.txt", "Hi")]);
+    let dir = b.dir.path();
+    std::os::unix::fs::symlink("orig.txt", dir.join("alias.txt")).unwrap();
+    fs::hard_link(dir.join("orig.txt"), dir.join("hard.txt")).unwrap();
+    let v = b.version("orig.txt");
+    for to in ["alias.txt", "hard.txt"] {
+        for dry_run in [true, false] {
+            let file = json!({"path": "orig.txt", "version": v, "rename_to": to});
+            let e = b
+                .edit(json!({"files": [file], "dry_run": dry_run}))
+                .unwrap_err();
+            assert!(e.contains("already exists"), "{e}");
+        }
+    }
+    let link = fs::read_link(dir.join("alias.txt")).unwrap();
+    assert_eq!(link.to_str(), Some("orig.txt"));
+    assert_eq!(b.text("orig.txt"), "Hi");
+    b.edit(json!({"path": "orig.txt", "version": v, "rename_to": "Orig.txt"}))
+        .unwrap();
+    assert!(tree(&b).iter().any(|p| p.ends_with("/Orig.txt")));
+}

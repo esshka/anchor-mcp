@@ -39,7 +39,7 @@ pub struct FileEdit {
     /// All anchors refer to the file before the call
     #[serde(default)]
     pub edits: Vec<Edit>,
-    /// Undo: write this older version back, in place of `edits`. Also for a removed file
+    /// Undo the last edit: the version before it, in place of `edits`. Also for a removed file
     pub restore: Option<String>,
     /// The content of a new file. The path must not exist
     pub create: Option<String>,
@@ -59,6 +59,8 @@ enum Action {
     },
     Create {
         new: Arc<Doc>,
+        /// The file comes back after a removal.
+        again: bool,
     },
     Remove {
         old: Arc<Doc>,
@@ -123,9 +125,13 @@ pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
         return Ok(all.collect::<Vec<_>>().join("\n"));
     }
     write_all(ws, &ready)?;
-    for r in &ready {
+    for (r, file) in ready.iter().zip(&p.files) {
         if let Some(known) = &r.known {
-            ws.remember(&r.path, known);
+            ws.remember_view(&r.path, known);
+        }
+        // An undo is not noted, so that the next one goes further back.
+        if let (Action::Write { old, new }, None) = (&r.action, &file.restore) {
+            ws.edited(&r.path, old.version, new.version);
         }
     }
     let all = ready.into_iter().map(|r| r.report);
@@ -133,7 +139,8 @@ pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
 }
 
 fn checked(r: Ready) -> Result<Ready, String> {
-    if let Action::Write { new, .. } | Action::Create { new } | Action::Move { new, .. } = &r.action
+    if let Action::Write { new, .. } | Action::Create { new, .. } | Action::Move { new, .. } =
+        &r.action
     {
         readable(new.raw().as_bytes()).map_err(|e| format!("cannot write the result: {e}"))?;
     }
@@ -192,7 +199,10 @@ fn write(ws: &Workspace, r: &Ready) -> Result<(), (String, Option<String>)> {
     let done = match &r.action {
         Action::Nothing => Ok(()),
         Action::Write { old, new } => ws.replace(&r.path, old, new),
-        Action::Create { new } => ws.create(&r.path, new),
+        Action::Create { new, again } => {
+            let mode = again.then(|| ws.removed_mode(&r.path)).flatten();
+            ws.create(&r.path, new, mode)
+        }
         Action::Remove { old } => ws.remove(&r.path, old),
         Action::Move { to, old, new } => {
             let edited = old.version != new.version;
@@ -212,8 +222,8 @@ fn undo(ws: &Workspace, r: &Ready) -> Result<(), String> {
     match &r.action {
         Action::Nothing => Ok(()),
         Action::Write { old, new } => ws.replace(&r.path, new, old),
-        Action::Create { new } => ws.remove(&r.path, new),
-        Action::Remove { old } => ws.create(&r.path, old),
+        Action::Create { new, .. } => ws.remove(&r.path, new),
+        Action::Remove { old } => ws.create(&r.path, old, ws.removed_mode(&r.path)),
         Action::Move { to, old, new } => {
             ws.rename(to, &r.path, new)
                 .map_err(|e| format!("{} (still at {})", e, ws.show(to)))?;
@@ -244,12 +254,15 @@ fn prepare(
             syntax(&Doc::new(String::new(), &path), &new)?;
         }
         let report = format!("{} created", title(ws, &path, &new));
-        return Ok(done(path, Action::Create { new }, report));
+        let again = false;
+        return Ok(done(path, Action::Create { new, again }, report));
     }
     if let (Some(version), false) = (&f.restore, path.exists()) {
-        let new = known(ws, &path, version)?;
+        let version = parse_version(version)?;
+        let new = on_disk(ws, &path, version)?;
         let report = format!("{} restored", title(ws, &path, &new));
-        return Ok(done(path, Action::Create { new }, report));
+        let again = true;
+        return Ok(done(path, Action::Create { new, again }, report));
     }
     let old = ws.load(&path)?;
     let proof = proof(ws, &path, &old, f.version.as_deref())?;
@@ -263,7 +276,23 @@ fn prepare(
         if !is_current {
             return Err(needs("`restore`"));
         }
-        let new = known(ws, &path, version)?;
+        let version = parse_version(version)?;
+        if version == old.version {
+            let report = format!("{} no change", title(ws, &path, &old));
+            return Ok(done(path, Action::Nothing, report));
+        }
+        match ws.before(&path, old.version) {
+            Some(before) if before == version => {}
+            Some(before) => {
+                return Err(format!(
+                    "`restore` undoes only the last edit: use `restore: \"{before:08x}\"`"
+                ));
+            }
+            None => {
+                return Err("`restore` undoes only the last edit, and this version is not the result of one. An undo can remove the work of others: use `edits`".into());
+            }
+        }
+        let new = on_disk(ws, &path, version)?;
         let report = format!("{} restored", title(ws, &path, &new));
         return Ok(done(path, Action::Write { old, new }, report));
     }
@@ -331,10 +360,10 @@ fn prepare(
     })
 }
 
-fn known(ws: &Workspace, path: &Path, version: &str) -> Result<Arc<Doc>, String> {
-    let version = parse_version(version)?;
-    ws.snapshot(path, version)
-        .ok_or(format!("version {version:08x} is not known"))
+fn on_disk(ws: &Workspace, path: &Path, version: u32) -> Result<Arc<Doc>, String> {
+    let hint = "is not known as a version of this file on the disk";
+    ws.disk_snapshot(path, version)
+        .ok_or(format!("version {version:08x} {hint}"))
 }
 
 fn preview(ws: &Workspace, r: &Ready) -> String {
@@ -346,7 +375,7 @@ fn preview(ws: &Workspace, r: &Ready) -> String {
     let what = match &r.action {
         Action::Nothing => ": no change".to_string(),
         Action::Write { old, new } => lines(old, new),
-        Action::Create { new } => format!(": create, {} lines", new.lines.len()),
+        Action::Create { new, .. } => format!(": create, {} lines", new.lines.len()),
         Action::Remove { old } => format!(": remove, {} lines", old.lines.len()),
         Action::Move { to, old, new } => {
             format!(": rename to {}{}", ws.show(to), lines(old, new))

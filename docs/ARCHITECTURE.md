@@ -8,6 +8,7 @@ Version: 0.4.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 | --- | --- | --- |
 | `doc.rs` | `Doc`: one immutable file version, its lines, hashes, tags, and lazy symbols | No |
 | `anchor.rs` | The parser for anchors, versions, and targets | No |
+| `flow.rs` | The conditions, loops, and cases around a place, for relocation | No |
 | `symbol.rs` | The names of a symbol, and the parts of a declaration with more names | No |
 | `lang.rs` | `tree-sitter`: symbols and syntax errors for 7 languages | No |
 | `clojure.rs` | The definitions and the name characters of Clojure | No |
@@ -30,7 +31,7 @@ Version: 0.4.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 
 `Workspace` keeps `Arc<Doc>` values, up to 64 MB of source text, the oldest use first out.
 The key is the path and the version, so an entry is never stale. Each load reads the file and compares the bytes.
-The same list is the snapshot store for relocation, deltas, and restore. After an edit of an old version, it also has a text that was never on the disk: what the caller saw, plus its edits. Symbols are parsed one time for each version.
+The same list is the snapshot store for relocation, deltas, and restore. After an edit of an old version, it also has a text that was never on the disk: what the caller saw, plus its edits. Such a text is marked, and `restore` refuses it. Each result of an edit has the version before it, for an undo. Symbols are parsed one time for each version.
 
 ## 4. Add a language
 

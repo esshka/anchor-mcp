@@ -70,6 +70,10 @@ impl Lang {
 }
 
 impl Parsed {
+    pub fn root(&self) -> Node<'_> {
+        self.tree.root_node()
+    }
+
     /// Symbols with this full path, or else with this path suffix.
     pub fn find(&self, query: &str) -> Vec<&Symbol> {
         let all: Vec<_> = self

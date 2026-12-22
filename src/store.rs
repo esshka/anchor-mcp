@@ -1,8 +1,8 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File, Permissions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use tempfile::NamedTempFile;
 use xxhash_rust::xxh3::xxh3_64;
@@ -18,7 +18,18 @@ pub struct Workspace {
     pub cwd: PathBuf,
     /// Empty: no limit.
     roots: Vec<PathBuf>,
-    snapshots: Mutex<VecDeque<(PathBuf, Arc<Doc>)>>,
+    snapshots: Mutex<VecDeque<Snapshot>>,
+    /// The permissions of the files that Anchor removed.
+    modes: Mutex<HashMap<PathBuf, Permissions>>,
+}
+
+struct Snapshot {
+    path: PathBuf,
+    doc: Arc<Doc>,
+    /// False for a text that only shows what a caller knows.
+    on_disk: bool,
+    /// The version on the disk before the last edit that made this one.
+    before: Option<u32>,
 }
 
 impl Workspace {
@@ -31,6 +42,7 @@ impl Workspace {
             cwd: real(cwd)?,
             roots: roots.iter().map(|r| real(r)).collect::<Result<_, _>>()?,
             snapshots: Mutex::default(),
+            modes: Mutex::default(),
         })
     }
 
@@ -57,7 +69,7 @@ impl Workspace {
         let target = self.place(path, &plain, |p| deny.blocks_edit(p))?;
         // On macOS and Windows, `A.rs` exists if `a.rs` does. It can still get the new name.
         let same = source.is_some() && plain.canonicalize().ok().as_deref() == source;
-        if plain.symlink_metadata().is_ok() && !same {
+        if plain.symlink_metadata().is_ok() && (!same || plain.is_symlink()) {
             return Err(format!("{path}: the path already exists"));
         }
         self.guard(path, &target)
@@ -188,20 +200,59 @@ impl Workspace {
         String::from_utf8(bytes).map_err(|_| format!("{name}: not UTF-8"))
     }
 
-    pub fn remember(&self, path: &Path, doc: &Arc<Doc>) {
-        let mut all = self.snapshots.lock().unwrap_or_else(|e| e.into_inner());
-        all.retain(|(p, d)| !(p == path && d.version == doc.version));
-        all.push_back((path.to_path_buf(), doc.clone()));
-        let mut size: usize = all.iter().map(|(_, d)| d.text.len()).sum();
+    fn remember(&self, path: &Path, doc: &Arc<Doc>) {
+        self.keep(path, doc, true);
+    }
+
+    /// Keeps a text that is not on the disk: what a caller saw, plus its edits.
+    pub fn remember_view(&self, path: &Path, doc: &Arc<Doc>) {
+        self.keep(path, doc, false);
+    }
+
+    fn keep(&self, path: &Path, doc: &Arc<Doc>, on_disk: bool) {
+        let mut all = lock(&self.snapshots);
+        let known = all.iter().position(|s| s.is(path, doc.version));
+        let known = known.and_then(|i| all.remove(i));
+        all.push_back(Snapshot {
+            path: path.to_path_buf(),
+            doc: doc.clone(),
+            on_disk: on_disk || known.as_ref().is_some_and(|s| s.on_disk),
+            before: known.and_then(|s| s.before),
+        });
+        let mut size: usize = all.iter().map(|s| s.doc.text.len()).sum();
         while size > MAX_CACHE && all.len() > 1 {
-            size -= all.pop_front().map_or(0, |(_, d)| d.text.len());
+            size -= all.pop_front().map_or(0, |s| s.doc.text.len());
         }
     }
 
+    /// Notes that an edit changed the file from `old` to `new`, for an undo.
+    pub fn edited(&self, path: &Path, old: u32, new: u32) {
+        let mut all = lock(&self.snapshots);
+        if let Some(s) = all.iter_mut().find(|s| s.is(path, new)) {
+            s.before = Some(old);
+        }
+    }
+
+    pub fn before(&self, path: &Path, version: u32) -> Option<u32> {
+        let all = lock(&self.snapshots);
+        all.iter().find(|s| s.is(path, version))?.before
+    }
+
     pub fn snapshot(&self, path: &Path, version: u32) -> Option<Arc<Doc>> {
-        let all = self.snapshots.lock().unwrap_or_else(|e| e.into_inner());
-        let found = all.iter().find(|(p, d)| p == path && d.version == version);
-        found.map(|(_, d)| d.clone())
+        let all = lock(&self.snapshots);
+        let found = all.iter().find(|s| s.is(path, version));
+        found.map(|s| s.doc.clone())
+    }
+
+    /// Like `snapshot`, but only for a text that was on the disk.
+    pub fn disk_snapshot(&self, path: &Path, version: u32) -> Option<Arc<Doc>> {
+        let all = lock(&self.snapshots);
+        let found = all.iter().find(|s| s.is(path, version) && s.on_disk);
+        found.map(|s| s.doc.clone())
+    }
+
+    pub fn removed_mode(&self, path: &Path) -> Option<Permissions> {
+        lock(&self.modes).get(path).cloned()
     }
 
     /// Stops other `anchor` processes from a write to this file until the drop.
@@ -234,8 +285,12 @@ impl Workspace {
         let mut builder = tempfile::Builder::new();
         builder.prefix(".anchor-");
         // The system removes the bits of the umask, as for each new file.
+        // A private file must be private before it gets its text.
         #[cfg(unix)]
-        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
+        builder.permissions(match &mode {
+            Some(mode) => mode.clone(),
+            None => std::os::unix::fs::PermissionsExt::from_mode(0o666),
+        });
         let dir = path.parent().ok_or("no parent directory")?;
         let mut tmp = builder.tempfile_in(dir).map_err(fail)?;
         tmp.write_all(doc.raw().as_bytes()).map_err(fail)?;
@@ -272,10 +327,15 @@ impl Workspace {
     }
 
     /// Writes a new file and its directories. It never replaces a file.
-    pub fn create(&self, path: &Path, doc: &Arc<Doc>) -> Result<(), String> {
+    pub fn create(
+        &self,
+        path: &Path,
+        doc: &Arc<Doc>,
+        mode: Option<Permissions>,
+    ) -> Result<(), String> {
         let fail = |e: std::io::Error| format!("{}: {e}", self.show(path));
         with_directories(path, || {
-            let tmp = self.staged(path, doc, None)?;
+            let tmp = self.staged(path, doc, mode)?;
             tmp.persist_noclobber(path).map_err(|e| fail(e.error))?;
             Ok(())
         })?;
@@ -285,8 +345,11 @@ impl Workspace {
 
     /// Removes the file, if it still has this content. The snapshot stays, for `restore`.
     pub fn remove(&self, path: &Path, doc: &Arc<Doc>) -> Result<(), String> {
+        let fail = |e: std::io::Error| format!("{}: {e}", self.show(path));
         self.still(path, doc)?;
-        fs::remove_file(path).map_err(|e| format!("{}: {e}", self.show(path)))?;
+        let mode = fs::metadata(path).map_err(fail)?.permissions();
+        fs::remove_file(path).map_err(fail)?;
+        lock(&self.modes).insert(path.to_path_buf(), mode);
         self.remember(path, doc);
         Ok(())
     }
@@ -296,9 +359,8 @@ impl Workspace {
         let fail = |e: std::io::Error| format!("{}: {e}", self.show(to));
         self.still(from, doc)?;
         // `to` is also the source if only the case of the name changes.
-        let only_case = to
-            .canonicalize()
-            .is_ok_and(|a| from.canonicalize().is_ok_and(|b| a == b));
+        let same = |a: PathBuf| from.canonicalize().is_ok_and(|b| a == b);
+        let only_case = !to.is_symlink() && to.canonicalize().is_ok_and(same);
         with_directories(to, || match only_case {
             true => fs::rename(from, to).map_err(fail),
             false => move_to_free(from, to).map_err(fail),
@@ -306,6 +368,16 @@ impl Workspace {
         self.remember(to, &Arc::new(Doc::new(doc.raw(), to)));
         Ok(())
     }
+}
+
+impl Snapshot {
+    fn is(&self, path: &Path, version: u32) -> bool {
+        self.path == path && self.doc.version == version
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The limits for the content of a file. A write obeys them too: `still` must read the result.

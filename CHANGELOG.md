@@ -11,6 +11,19 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 - Use symbols, `replace_body`, and the syntax check in Clojure files (`.clj`, `.cljs`, `.cljc`, `.bb`). A method of `defmethod` has its dispatch value in the name: `area :circle`. In these files, `substitute` knows that `user` is not a word in `user-id`. [BL-070]
 
+### Changed
+
+- `restore` undoes only the last edit of a file. To undo more edits, go back one edit in each call. [BL-031]
+- `substitute` knows the names of each language: `foo` does not match `$foo` or `#foo` in JavaScript and TypeScript, or `foo!`, `foo?`, `@foo`, and `$foo` in Ruby. [BL-061]
+
+### Fixed
+
+- Do not remove the work of others with `restore`. Before, a caller that had read the new version could erase it. [BL-031]
+- Do not restore a text that was never on the disk. [BL-062]
+- Give a removed file its permissions back if it returns after `restore` or after an error. [BL-057]
+- Do not replace a symbolic link that points to the renamed file. [BL-058]
+- Do not move a line edit to a different branch, for example from `if` to `else`, or to the same branch after its condition changed. [BL-060]
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

@@ -1,0 +1,87 @@
+//! The conditions, loops, and cases around a place in the code.
+
+use std::ops::Range;
+
+use tree_sitter::Node;
+
+/// One step into a control-flow node: its kind, the part of it, and its condition.
+#[derive(Debug, PartialEq)]
+pub struct Step {
+    kind: String,
+    part: Option<String>,
+    head: String,
+}
+
+/// The steps from the root to the smallest node with these bytes.
+pub fn steps(root: Node, text: &str, bytes: Range<usize>) -> Vec<Step> {
+    let mut out = Vec::new();
+    let mut node = root;
+    loop {
+        let mut cursor = node.walk();
+        let mut next = None;
+        let mut more = cursor.goto_first_child();
+        while more {
+            let c = cursor.node();
+            if c.start_byte() <= bytes.start && bytes.end <= c.end_byte() {
+                next = Some((c, cursor.field_name()));
+                break;
+            }
+            more = c.start_byte() <= bytes.start && cursor.goto_next_sibling();
+        }
+        let Some((child, part)) = next else {
+            return out;
+        };
+        if is_control(node.kind()) {
+            out.push(Step {
+                kind: node.kind().to_string(),
+                part: part.map(str::to_string),
+                head: head(node, child, text),
+            });
+        }
+        node = child;
+    }
+}
+
+fn is_control(kind: &str) -> bool {
+    const WORDS: [&str; 23] = [
+        "if", "unless", "elif", "elsif", "else", "match", "arm", "switch", "case", "when", "for",
+        "while", "until", "loop", "do", "try", "catch", "except", "rescue", "finally", "ensure",
+        "select", "with",
+    ];
+    let mut words = kind.split('_');
+    kind == "in_clause" || kind == "default_case" || words.any(|w| WORDS.contains(&w))
+}
+
+/// The text of the node before its code, such as `if a > b`, and a condition after the code.
+fn head(node: Node, child: Node, text: &str) -> String {
+    let mut out = String::new();
+    let mut add = |n: Node| {
+        out += &text[n.byte_range()];
+        out.push(' ');
+    };
+    let mut cursor = node.walk();
+    let mut more = cursor.goto_first_child();
+    while more {
+        let c = cursor.node();
+        if c == child || is_code(c, cursor.field_name()) {
+            break;
+        }
+        add(c);
+        // In Ruby, the statements follow directly.
+        if matches!(c.kind(), "else" | "ensure") {
+            break;
+        }
+        more = cursor.goto_next_sibling();
+    }
+    let after = node.child_by_field_name("condition");
+    if let Some(c) = after.filter(|c| c.start_byte() > cursor.node().start_byte()) {
+        add(c);
+    }
+    out
+}
+
+fn is_code(n: Node, field: Option<&str>) -> bool {
+    matches!(field, Some("body" | "consequence" | "alternative"))
+        || matches!(n.kind(), "{" | ":" | "=>" | "block")
+        || n.is_named() && matches!(n.kind(), "when" | "in_clause")
+}

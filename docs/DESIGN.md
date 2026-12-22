@@ -50,10 +50,12 @@ The server keeps snapshots of the files that it showed or wrote. For an old vers
 2. Do the same with the context below. The start and the end of the file are context too.
 3. The two results must give the same position. If one is missing, or they differ, reject.
 4. The first and the last line must be in the same symbol as before, by its full name.
-5. A line comparison of the old and the new text of that symbol must keep the target, at the same position.
+5. The conditions around the first and the last line must be the same: each `if`, `else`, `match`, `case`, loop, `try`, and their equivalents, with the text of the condition. Without a grammar for the file, this step does not apply.
+6. A line comparison of the old and the new text of that symbol must keep the target, at the same position.
    Without a symbol (a different language, or code outside symbols), the comparison is of the full files.
 
-Steps 4 and 5 are necessary because the context can agree at a wrong place. If two agents exchange similar lines between two functions, steps 1 to 3 find the line in the wrong function. Version 0.1.0 had this error.
+Steps 4 to 6 are necessary because the context can agree at a wrong place. If two agents exchange similar lines between two functions, steps 1 to 3 find the line in the wrong function. Version 0.1.0 had this error. Step 5 prevents the same error between two branches of one function.
+Two branches with equal conditions, and two closures, are not different for step 5.
 If the new file has syntax errors, its symbols are not reliable, and more edits are rejected.
 
 One side is not sufficient. If an agent deletes a function, the `}` of the function above it gets the same lines below.
@@ -92,7 +94,7 @@ An agent pays for each call with a new request to the model, so one call for a f
 - All anchors refer to the file before the call. Overlapping edits are rejected.
 - `text` has no line prefixes. One newline at the end is optional. An empty `text` is an error: use `delete`.
 - `replace_body` corrects the indentation if the first line does not have the indentation of the body. If it does, the text is used as it is.
-- `substitute` changes each place where `find` occurs as a whole word: `line` does not match `newline`. In Clojure, `user` does not match `user-id`, `user?`, or `->user`. `at: "*"` is the full file, and it needs the current version. If there is no match, the edit is rejected.
+- `substitute` changes each place where `find` occurs as a whole word: `line` does not match `newline`. In JavaScript and TypeScript, `foo` does not match `$foo`, `foo$bar`, or `#foo`. In Ruby, `save` does not match `save!`, `save?`, `@save`, or `$save`, but it matches `save` in `save=`. In Clojure, `user` does not match `user-id`, `user?`, or `->user`. `at: "*"` is the full file, and it needs the current version. If there is no match, the edit is rejected.
 - `insert_after` at `0` inserts at the start of the file. It is the only anchor for an empty file.
 
 Sequence: lock all files in path order, then for each file: load, find anchors, apply in memory, check syntax. If all files are correct, write them one after the other: write a temporary file, compare the target with the disk again, rename.
@@ -109,10 +111,11 @@ Sequence: lock all files in path order, then for each file: load, find anchors, 
 | `rename_to` | Needs the current version. The new path must not exist. `edits` of the entry apply first. The permissions stay |
 | `remove` | Needs the current version. The snapshot stays, so `restore` can write the file again |
 
-The existence of a path is checked again by the system during the write, so a file of a different program is never replaced. After an error, empty directories that the server made can stay. A removed file that comes back gets the default permissions.
+The existence of a path is checked again by the system during the write, so a file of a different program is never replaced. After an error, empty directories that the server made can stay. A file that Anchor removed gets its permissions back with its text.
 
-**Restore.** `restore: "<version>"` writes an old snapshot back. `version` must be the current version. If the file does not exist, no `version` is necessary.
-A restore replaces the full file. It also removes all changes that others made after the old version, if the caller has read them and thus has the current version.
+**Restore.** `restore: "<version>"` undoes the last edit of the file. `version` must be the current version, it must be the result of an edit by this server, and `restore` must be the version on the disk directly before that edit. Thus an undo cannot remove the work of others. To undo more edits, go back one edit in each call. If the edit started from an old version, the error gives the correct version for `restore`.
+If the file does not exist, no `version` is necessary, and each version that was on the disk is valid.
+A text that was never on the disk (section 3) cannot be restored.
 
 **Dry run.** `dry_run` does all steps except the write, and returns the diff.
 
