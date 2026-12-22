@@ -349,7 +349,7 @@ impl<'d> Walk<'d> {
                 "comment" | "line_comment" | "block_comment" | "attribute_item"
             ) && !text.starts_with("//!")
                 && !text.starts_with("/*!")
-                && !(self.lang == Lang::Ruby && file_comment(text));
+                && (self.lang != Lang::Ruby || !file_comment(text));
             let row = p.start_position().row;
             let line_start = self.doc.lines[row].start;
             let own_line = self.doc.text[line_start..p.start_byte()].trim().is_empty();
