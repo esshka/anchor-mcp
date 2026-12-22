@@ -440,7 +440,7 @@ fn no_code(rest: &str, lang: Option<Lang>) -> bool {
         .trim_start()
         .trim_start_matches([';', ','])
         .trim_start();
-    let line_comment = if lang == Some(Lang::Python) {
+    let line_comment = if matches!(lang, Some(Lang::Python | Lang::Ruby)) {
         "#"
     } else {
         "//"
@@ -484,7 +484,23 @@ fn body(cur: &Doc, s: &Symbol, text: &str) -> Result<(Range<usize>, String), Str
         } else {
             head.len()
         };
-        let new = format!("{eol}{}", reindent(text, &indent, eol));
+        let new = format!("{eol}{}", reindent(text, &indent, &indent, eol));
+        return Ok((start..b.end, new));
+    }
+    if cur.lang == Some(Lang::Ruby) {
+        let head = cur.lines[first].end.min(b.end);
+        let note = cur.text[b.start..head].trim_start();
+        let start = if note.is_empty() || note.starts_with('#') {
+            head
+        } else {
+            b.start
+        };
+        // A `rescue` can be the first line. It has the indentation of the `def`.
+        let indent = (first + 1..cur.line_at(b.end))
+            .map(|i| cur.line(i))
+            .find(|l| !l.trim().is_empty() && indent_of(l).len() > outer.len())
+            .map_or_else(default, |l| indent_of(l).to_string());
+        let new = format!("{eol}{}{eol}{outer}", reindent(text, &indent, outer, eol));
         return Ok((start..b.end, new));
     }
     if !cur.text[b.clone()].starts_with('{') || !cur.text[b.clone()].ends_with('}') {
@@ -500,11 +516,12 @@ fn body(cur: &Doc, s: &Symbol, text: &str) -> Result<(Range<usize>, String), Str
     } else {
         outer
     };
-    let new = format!("{eol}{}{eol}{close}", reindent(text, &indent, eol));
+    let new = format!("{eol}{}{eol}{close}", reindent(text, &indent, &indent, eol));
     Ok((b.start + 1..b.end - 1, new))
 }
 
-fn reindent(text: &str, indent: &str, eol: &str) -> String {
+/// `outer` is for the lines with less indentation than the first one, such as a Ruby `rescue`.
+fn reindent(text: &str, indent: &str, outer: &str, eol: &str) -> String {
     let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
     let given = indent_of(first);
     if given.starts_with(indent) {
@@ -512,7 +529,10 @@ fn reindent(text: &str, indent: &str, eol: &str) -> String {
     }
     let fix = |l: &str| match l.trim().is_empty() {
         true => String::new(),
-        false => format!("{indent}{}", l.strip_prefix(given).unwrap_or(l)),
+        false => match l.strip_prefix(given) {
+            Some(rest) => format!("{indent}{rest}"),
+            None => format!("{outer}{l}"),
+        },
     };
     text.split('\n').map(fix).collect::<Vec<_>>().join(eol)
 }

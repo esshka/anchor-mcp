@@ -83,7 +83,7 @@ An agent pays for each call with a new request to the model, so one call for a f
 | `replace` | Replaces the lines | Replaces the full symbol |
 | `delete` | Deletes the lines | Deletes the full symbol |
 | `insert_before`, `insert_after` | Inserts lines | Inserts lines |
-| `replace_body` | Not valid | Replaces the text between the braces, or the Python block |
+| `replace_body` | Not valid | Replaces the text between the braces, the Python block, or the Ruby code before `end` |
 | `substitute` | Changes `find` to `text` in the lines | Changes `find` to `text` in the symbol |
 
 - All anchors refer to the file before the call. Overlapping edits are rejected.

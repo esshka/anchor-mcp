@@ -12,6 +12,8 @@ const TS: &str = "import x from 'x';\nexport interface I { a: string }\nexport d
 const JS: &str = "class A {\n  #p = 1;\n  m() {}\n}\nfunction* gen() {}\n";
 const PY: &str = "import os\nX = 1\n\n@dec\ndef f(a):\n    return a\n\nclass K(B):\n    y = 2\n    async def m(self):\n        pass\n";
 
+const RB: &str = "X = 1\nclass A < B\n  def m; end\n  def self.n = 1\nend\n";
+
 fn names(b: &Bed, file: &str) -> String {
     let out = review::outline(&b.ws, &from(json!({"paths": [file], "map": true}))).unwrap();
     out.split_once(": ").unwrap().1.to_string()
@@ -25,6 +27,7 @@ fn outline_of_each_language() {
         ("a.ts", TS),
         ("a.js", JS),
         ("a.py", PY),
+        ("a.rb", RB),
         ("a.md", "x\n"),
     ]);
     assert_eq!(
@@ -35,6 +38,7 @@ fn outline_of_each_language() {
     assert_eq!(names(&b, "a.ts"), "I, C, C::f, C::g, h, N, N::k");
     assert_eq!(names(&b, "a.js"), "A, A::#p, A::m, gen");
     assert_eq!(names(&b, "a.py"), "X, f, K, K::y, K::m");
+    assert_eq!(names(&b, "a.rb"), "X, A, A::m, A::n");
     let out = review::outline(&b.ws, &from(json!({"paths": ["a.go", "a.py", "a.md"]}))).unwrap();
     assert!(out.contains("13-15 func (t *T) Run(a int) error"), "{out}");
     assert!(out.contains("4-6 @dec def f(a):"), "{out}");

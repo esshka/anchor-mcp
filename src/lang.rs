@@ -14,6 +14,7 @@ pub enum Lang {
     Tsx,
     Js,
     Python,
+    Ruby,
 }
 
 #[derive(Debug)]
@@ -52,6 +53,7 @@ impl Lang {
             "tsx" => Lang::Tsx,
             "js" | "mjs" | "cjs" | "jsx" => Lang::Js,
             "py" | "pyi" => Lang::Python,
+            "rb" | "rake" | "gemspec" | "ru" | "rbi" => Lang::Ruby,
             _ => return None,
         })
     }
@@ -64,6 +66,7 @@ impl Lang {
             Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Lang::Js => tree_sitter_javascript::LANGUAGE.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
+            Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
         }
     }
 
@@ -98,7 +101,8 @@ impl Symbol {
 
 fn strip_part<'a>(query: &'a str, part: &str) -> Option<&'a str> {
     let rest = query.strip_suffix(part)?;
-    rest.strip_suffix("::").or_else(|| rest.strip_suffix('.'))
+    rest.strip_suffix("::")
+        .or_else(|| rest.strip_suffix(['.', '#']))
 }
 
 fn matches_scope(query: &str, scope: &[Vec<String>]) -> Option<bool> {
@@ -230,6 +234,8 @@ struct Decl<'t> {
     scope_names: Vec<String>,
     receiver: Option<String>,
     body: Option<Node<'t>>,
+    /// The bytes of the body, if they are not the bytes of the `body` node.
+    span: Option<Range<usize>>,
     has_members: bool,
     shared: bool,
 }
@@ -241,6 +247,7 @@ impl<'t> Decl<'t> {
             scope_names: Vec::new(),
             receiver: None,
             body,
+            span: None,
             has_members: false,
             shared: false,
         }
@@ -276,22 +283,37 @@ impl<'d> Walk<'d> {
                 self.members(node, scope);
             } else if let Some(decl) = self.classify(node) {
                 self.push(node, decl, scope);
+            } else if self.lang == Lang::Ruby
+                && let Some(body) = ruby_block(node)
+            {
+                self.members(body, scope);
             }
         }
     }
 
     fn push(&mut self, node: Node, decl: Decl, scope: &[Vec<String>]) {
         let mut scope = scope.to_vec();
-        scope.extend(decl.receiver.map(|r| vec![r]));
+        if let Some(receiver) = &decl.receiver {
+            let parts = receiver.split("::").filter(|p| !p.is_empty());
+            scope.extend(parts.map(|p| vec![p.to_string()]));
+        }
+        let body = decl.span.or(decl.body.map(|b| b.byte_range()));
+        let (end, end_row) = match heredoc_end(node) {
+            Some(h) => (h.end_byte(), last_row(h)),
+            None => (node.end_byte(), last_row(node)),
+        };
+        // A heredoc starts below its line, so the other code on that line is in the range too.
+        let rest = self.doc.text[node.end_byte()..end].lines().next();
+        let rest = rest.unwrap_or("").trim_start();
         self.symbols.push(Symbol {
             name: decl.name.clone(),
             scope: scope.clone(),
             start: self.attached_start(node),
-            end: last_row(node) + 1,
-            signature: self.signature(node, decl.body),
-            node: node.byte_range(),
-            body: decl.body.map(|b| b.byte_range()),
-            shared: decl.shared,
+            end: end_row + 1,
+            signature: self.signature(node, body.as_ref().map(|b| b.start)),
+            node: node.start_byte()..end,
+            body,
+            shared: decl.shared || !(rest.is_empty() || rest.starts_with('#')),
         });
         if let (true, Some(body)) = (decl.has_members, decl.body) {
             scope.push(if decl.scope_names.is_empty() {
@@ -303,9 +325,9 @@ impl<'d> Walk<'d> {
         }
     }
 
-    fn signature(&self, node: Node, body: Option<Node>) -> String {
+    fn signature(&self, node: Node, body: Option<usize>) -> String {
         let text = match body {
-            Some(b) => &self.doc.text[node.start_byte()..b.start_byte()],
+            Some(b) => &self.doc.text[node.start_byte()..b],
             None => self.text(node).lines().next().unwrap_or(""),
         };
         let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -319,14 +341,15 @@ impl<'d> Walk<'d> {
     /// First row of the comments and attributes directly above the node.
     fn attached_start(&self, node: Node) -> usize {
         let mut start = node.start_position().row;
-        let mut prev = node.prev_sibling();
+        let mut prev = previous(node);
         while let Some(p) = prev {
             let text = self.text(p);
             let attached = matches!(
                 p.kind(),
                 "comment" | "line_comment" | "block_comment" | "attribute_item"
             ) && !text.starts_with("//!")
-                && !text.starts_with("/*!");
+                && !text.starts_with("/*!")
+                && !(self.lang == Lang::Ruby && file_comment(text));
             let row = p.start_position().row;
             let line_start = self.doc.lines[row].start;
             let own_line = self.doc.text[line_start..p.start_byte()].trim().is_empty();
@@ -334,7 +357,7 @@ impl<'d> Walk<'d> {
                 break;
             }
             start = row;
-            prev = p.prev_sibling();
+            prev = previous(p);
         }
         start
     }
@@ -344,6 +367,7 @@ impl<'d> Walk<'d> {
             Lang::Rust => self.rust(n),
             Lang::Go => self.go(n),
             Lang::Python => self.python(n),
+            Lang::Ruby => self.ruby(n),
             _ => self.script(n),
         }
     }
@@ -437,6 +461,69 @@ impl<'d> Walk<'d> {
         }
     }
 
+    fn ruby<'t>(&self, n: Node<'t>) -> Option<Decl<'t>> {
+        let body = n.child_by_field_name("body");
+        match n.kind() {
+            "class" | "module" => {
+                let (receiver, name) = self.constant(n.child_by_field_name("name")?)?;
+                Some(Decl {
+                    receiver,
+                    span: ruby_body(n),
+                    has_members: true,
+                    ..Decl::new(name, body)
+                })
+            }
+            "method" | "singleton_method" => Some(Decl {
+                receiver: self
+                    .field(n, "object")
+                    .filter(|o| *o != "self")
+                    .map(str::to_string),
+                span: ruby_body(n),
+                ..Decl::new(self.field(n, "name")?, None)
+            }),
+            // `private def f`, and other calls that get only a method.
+            "call" => {
+                let args = n.child_by_field_name("arguments")?;
+                let inner = args
+                    .named_child(0)
+                    .filter(|_| args.named_child_count() == 1)?;
+                matches!(inner.kind(), "method" | "singleton_method" | "call")
+                    .then(|| self.ruby(inner))
+                    .flatten()
+            }
+            "assignment" | "operator_assignment" => {
+                let left = n.child_by_field_name("left")?;
+                let value = n.child_by_field_name("right");
+                let many = left.kind() == "left_assignment_list";
+                let first = if many { left.named_child(0)? } else { left };
+                let (receiver, name) = self.constant(first)?;
+                // `Point = Struct.new(:x) do ... end` has methods.
+                let block = value.and_then(|v| v.child_by_field_name("block"));
+                let block = block.filter(|b| b.kind() == "do_block");
+                Some(Decl {
+                    receiver,
+                    span: block.and_then(ruby_body),
+                    has_members: true,
+                    shared: many || value.is_some_and(|v| v.kind() == "assignment"),
+                    ..Decl::new(name, block.and_then(|b| b.child_by_field_name("body")))
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// `A::B::C` gives the scope `A::B` and the name `C`.
+    fn constant(&self, n: Node) -> Option<(Option<String>, &'d str)> {
+        match n.kind() {
+            "constant" => Some((None, self.text(n))),
+            "scope_resolution" => {
+                let scope = self.field(n, "scope").map(str::to_string);
+                Some((scope, self.field(n, "name")?))
+            }
+            _ => None,
+        }
+    }
+
     fn script<'t>(&self, n: Node<'t>) -> Option<Decl<'t>> {
         let body = n.child_by_field_name("body");
         match n.kind() {
@@ -495,6 +582,67 @@ fn function_body(value: Node) -> Option<Node> {
     value
         .child_by_field_name("body")
         .filter(|b| is_fn && b.kind() == "statement_block")
+}
+
+/// The code of `class << self` and of a call with a block, such as `included do`.
+fn ruby_block(n: Node) -> Option<Node> {
+    let owner = match n.kind() {
+        "singleton_class" => {
+            n.child_by_field_name("value")
+                .filter(|v| v.kind() == "self")?;
+            n
+        }
+        _ => n
+            .child_by_field_name("block")
+            .filter(|b| b.kind() == "do_block")?,
+    };
+    owner.child_by_field_name("body")
+}
+
+/// From the end of the head to the `end`. The grammar has no comments and no empty body in its node.
+fn ruby_body(n: Node) -> Option<Range<usize>> {
+    let end = n.child(n.child_count().checked_sub(1)?)?;
+    let head = ["superclass", "parameters", "name"]
+        .iter()
+        .find_map(|f| n.child_by_field_name(f))
+        .or_else(|| n.child(0))?;
+    (end.kind() == "end").then(|| head.end_byte()..end.start_byte())
+}
+
+/// The last heredoc that starts on the last line of the node. Its text is not in the node.
+fn heredoc_end(node: Node) -> Option<Node> {
+    let mut row = node.end_position().row;
+    let mut found = None;
+    let mut next = node.next_sibling();
+    while let Some(n) = next.filter(|n| n.start_position().row <= row) {
+        if n.kind() == "heredoc_body" {
+            row = n.end_position().row;
+            found = Some(n);
+        }
+        next = n.next_sibling();
+    }
+    found
+}
+
+/// The node before this one. In Ruby, a comment before the first member is outside the body node.
+fn previous(node: Node) -> Option<Node> {
+    node.prev_sibling().or_else(|| {
+        let parent = node.parent().filter(|p| p.kind() == "body_statement")?;
+        parent.prev_sibling()
+    })
+}
+
+/// A Ruby comment for the file, not for the code below it.
+fn file_comment(text: &str) -> bool {
+    let words = text.trim_start_matches(['#', ' ']);
+    let magic = [
+        "frozen_string_literal:",
+        "encoding:",
+        "coding:",
+        "typed:",
+        "-*-",
+    ];
+    text.starts_with("#!") || magic.iter().any(|m| words.starts_with(m))
 }
 
 fn has_token(node: Node, token: &str) -> bool {
