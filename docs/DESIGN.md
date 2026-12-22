@@ -39,7 +39,7 @@ If there is no proof, the server rejects the edit and writes nothing.
 - After an edit from an old version, the server returns the version of a text that is not on the disk: the old version plus the edits of the caller. It is a snapshot as all others. An edit in code that others changed is then stale, also if the caller ignores the note `changed after your version`.
 - `anchor_verify`, a dry run, and an error do not show the current version to a caller with an old one.
 - An edit with a checksum only returns no version.
-- `anchor_read` with `since` shows the difference and gives the current version.
+- `anchor_read` with `since` shows the difference and gives the current version. It does not cut long lines. If the difference is larger than the budget, the answer is `incomplete`: it shows no lines, keeps the old version, and gives the budget that is sufficient.
 
 ## 4. Smart rebase
 
@@ -63,6 +63,8 @@ The old position is not evidence. The result line shows `moved 43 -> 58`.
 If a line of the target changed, no window agrees, and the edit is rejected.
 
 A symbol is found by its full path. Its checksum in the snapshot and in the current file must be equal. The snapshot tells which symbol a short name means, also if the call has a checksum.
+In Rust, the full path of a method has the type arguments and the trait of its `impl`: `impl S<u8>::value`, `impl Clone for S::clone`. `S::value` is a short name for them. A method of `impl S` without type arguments has the full path `S::value`.
+If the file now has more or fewer symbols with this full path, and more than one, the edit is rejected: two blocks with `#[cfg]` can have equal names.
 
 If the call has no version, or a version that the server does not know:
 
@@ -72,6 +74,7 @@ If the call has no version, or a version that the server does not know:
 The server does not look for an older snapshot that agrees, because the caller can mean a newer read of the same text.
 
 A symbol edit, with the exception of `substitute`, is rejected if other code is on its first or last line, or if its declaration has more names (`let a = 1, b = 2`).
+In such a declaration, `substitute` at `a` changes only the name and the value of `a`. If `find` occurs only in the part of `b`, or in a part that belongs to all names, such as the type or the value of `a, b = f()`, the edit is rejected.
 
 ## 5. Edits
 
@@ -144,7 +147,7 @@ src/auth.rs @5b1f09aa
 - The CLI has no such limit. The user runs it directly.
 - The server does not write in `.git`, because hooks and settings there can start programs, and it does not write `.claude/settings*`, because these files have the deny rules. New paths obey the roots and the deny rules in the same way as existing files.
 - `anchor_diff` does not follow symbolic links. Git does not follow them, and the target can be a file that the caller must not see.
-- Files larger than 10 MB, binary files, and files that are not UTF-8 are rejected.
+- Files larger than 10 MB, binary files, and files that are not UTF-8 are rejected. An edit with such a result is rejected before the first write, also in a dry run.
 - The server and the CLI obey the `Read(...)` and `Edit(...)` deny rules of Claude Code, also when a different client starts them.
   They read the managed, user, project, and local settings again for each call. A blocked file is not in an outline, a search, or a diff.
   The rule applies to the path in the call and to the real file, so a symbolic link does not avoid it.

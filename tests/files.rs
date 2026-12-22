@@ -267,3 +267,77 @@ fn dry_run_and_other_details() {
         assert_eq!(mode("go.sh"), 0o755);
     }
 }
+
+#[test]
+fn a_result_that_anchor_cannot_read_is_not_written() {
+    const MAX: usize = 10 * 1024 * 1024;
+    // With a byte order mark and `\r\n`: both count.
+    let big = format!("\u{feff}{}\r\n", "x".repeat(MAX - 3 - 2 - 4));
+    let b = Bed::new(&[("a.txt", "important\n"), ("big.txt", &big)]);
+    let before = tree(&b);
+    let (a, v) = (b.version("a.txt"), b.version("big.txt"));
+    let add = |text: &str| json!([{"op": "insert_after", "at": "0", "text": text}]);
+    for (bad, want) in [
+        (
+            json!({"path": "a.txt", "version": a, "edits": add("x\u{0}")}),
+            "binary",
+        ),
+        (
+            json!({"path": "a.txt", "version": a, "edits": add("x\u{0}"), "rename_to": "b.txt"}),
+            "binary",
+        ),
+        (json!({"path": "n.txt", "create": "x\u{0}"}), "binary"),
+        (
+            json!({"path": "n.txt", "create": "x".repeat(MAX + 1)}),
+            "10 MB",
+        ),
+        (
+            json!({"path": "big.txt", "version": v, "edits": add("123")}),
+            "10 MB",
+        ),
+    ] {
+        for dry_run in [true, false] {
+            let good = json!({"path": "ok.txt", "create": "1\n"});
+            let e = b
+                .edit(json!({"files": [good, bad], "dry_run": dry_run}))
+                .unwrap_err();
+            assert!(e.contains("nothing written") && e.contains(want), "{e}");
+            assert_eq!(tree(&b), before);
+            assert_eq!(b.version("a.txt"), a);
+            assert_eq!(b.version("big.txt"), v);
+        }
+    }
+    // Exactly the limit. The version from before the errors is still valid.
+    b.edit(json!({"path": "big.txt", "version": v, "edits": add("12")}))
+        .unwrap();
+    assert_eq!(b.text("big.txt").len(), MAX);
+    b.version("big.txt");
+    b.edit(json!({"path": "a.txt", "version": a, "edits": add("x")}))
+        .unwrap();
+    assert_eq!(b.text("a.txt"), "x\nimportant\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_move_gives_the_old_text_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let b = bed();
+    let locked = b.dir.path().join("locked");
+    fs::create_dir(&locked).unwrap();
+    let mode = |m| fs::set_permissions(&locked, fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    let is_root = fs::write(locked.join("probe"), "").is_ok();
+    let edits = json!([{"op": "insert_after", "at": "0", "text": "// new"}]);
+    let result = b.edit(files(json!([
+        {"path": "main.rs", "version": b.version("main.rs"), "edits": edits},
+        {"path": "a.rs", "version": b.version("a.rs"), "edits": edits, "rename_to": "locked/a.rs"}
+    ])));
+    mode(0o755);
+    if !is_root {
+        let e = result.unwrap_err();
+        assert!(e.contains("nothing written"), "{e}");
+        assert_eq!(b.text("main.rs"), RS);
+        assert_eq!(b.text("a.rs"), "pub fn go() {}\n");
+        assert!(!locked.join("a.rs").exists());
+    }
+}

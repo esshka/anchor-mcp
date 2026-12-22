@@ -5,6 +5,7 @@ use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 
 use crate::doc::Doc;
 use crate::edit::Change;
+pub use crate::symbol::{Shared, Symbol};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -15,21 +16,6 @@ pub enum Lang {
     Js,
     Python,
     Ruby,
-}
-
-#[derive(Debug)]
-pub struct Symbol {
-    pub name: String,
-    /// Enclosing names. Each entry lists the accepted spellings, the main one first.
-    pub scope: Vec<Vec<String>>,
-    /// 0-based lines `start..end`, with the attached comments and attributes.
-    pub start: usize,
-    pub end: usize,
-    pub signature: String,
-    pub node: Range<usize>,
-    pub body: Option<Range<usize>>,
-    /// The declaration has more than one name, for example `let a = 1, b = 2`.
-    pub shared: bool,
 }
 
 pub struct SyntaxError {
@@ -77,45 +63,6 @@ impl Lang {
             _ => "  ",
         }
     }
-}
-
-impl Symbol {
-    pub fn full_name(&self) -> String {
-        let mut parts: Vec<&str> = self.scope.iter().map(|s| s[0].as_str()).collect();
-        parts.push(&self.name);
-        parts.join("::")
-    }
-
-    pub fn is_full_name(&self, query: &str) -> bool {
-        self.matches(query) == Some(true)
-    }
-
-    /// `Some(true)` for the full path, `Some(false)` for a shorter suffix of it.
-    fn matches(&self, query: &str) -> Option<bool> {
-        if query == self.name {
-            return Some(self.scope.is_empty());
-        }
-        matches_scope(strip_part(query, &self.name)?, &self.scope)
-    }
-}
-
-fn strip_part<'a>(query: &'a str, part: &str) -> Option<&'a str> {
-    let rest = query.strip_suffix(part)?;
-    rest.strip_suffix("::")
-        .or_else(|| rest.strip_suffix(['.', '#']))
-}
-
-fn matches_scope(query: &str, scope: &[Vec<String>]) -> Option<bool> {
-    let (last, outer) = scope.split_last()?;
-    last.iter()
-        .filter_map(|name| {
-            if query == name {
-                Some(outer.is_empty())
-            } else {
-                matches_scope(strip_part(query, name)?, outer)
-            }
-        })
-        .max()
 }
 
 impl Parsed {
@@ -237,7 +184,7 @@ struct Decl<'t> {
     /// The bytes of the body, if they are not the bytes of the `body` node.
     span: Option<Range<usize>>,
     has_members: bool,
-    shared: bool,
+    shared: Option<Shared>,
 }
 
 impl<'t> Decl<'t> {
@@ -249,7 +196,7 @@ impl<'t> Decl<'t> {
             body,
             span: None,
             has_members: false,
-            shared: false,
+            shared: None,
         }
     }
 }
@@ -304,7 +251,16 @@ impl<'d> Walk<'d> {
         };
         // A heredoc starts below its line, so the other code on that line is in the range too.
         let rest = self.doc.text[node.end_byte()..end].lines().next();
-        let rest = rest.unwrap_or("").trim_start();
+        let rest = rest.unwrap_or("");
+        let row_end = node.end_byte() + rest.len();
+        let rest = rest.trim_start();
+        let alone = rest.is_empty() || rest.starts_with('#');
+        let shared = decl.shared.or_else(|| {
+            (!alone).then(|| Shared {
+                own: vec![node.byte_range(), row_end..end],
+                others: std::iter::once(node.end_byte()..row_end).collect(),
+            })
+        });
         self.symbols.push(Symbol {
             name: decl.name.clone(),
             scope: scope.clone(),
@@ -313,7 +269,7 @@ impl<'d> Walk<'d> {
             signature: self.signature(node, body.as_ref().map(|b| b.start)),
             node: node.start_byte()..end,
             body,
-            shared: decl.shared || !(rest.is_empty() || rest.starts_with('#')),
+            shared,
         });
         if let (true, Some(body)) = (decl.has_members, decl.body) {
             scope.push(if decl.scope_names.is_empty() {
@@ -379,12 +335,16 @@ impl<'d> Walk<'d> {
                 let ty = n.child_by_field_name("type")?;
                 let base = ty.child_by_field_name("type").unwrap_or(ty);
                 let base = self.text(base).to_string();
+                let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+                let ty = one_line(self.text(ty));
+                // The main name of the members must not be equal for two implementations.
                 let (name, scope_names) = match self.field(n, "trait") {
                     Some(t) => {
-                        let name = format!("impl {t} for {}", self.text(ty));
+                        let name = format!("impl {} for {ty}", one_line(t));
                         (name.clone(), vec![name, base])
                     }
-                    None => (format!("impl {}", self.text(ty)), vec![base]),
+                    None if ty == base => (format!("impl {ty}"), vec![base]),
+                    None => (format!("impl {ty}"), vec![format!("impl {ty}"), base]),
                 };
                 Some(Decl {
                     scope_names,
@@ -430,8 +390,25 @@ impl<'d> Walk<'d> {
             }
             "type_spec" | "type_alias" | "const_spec" | "var_spec" => {
                 let mut cursor = n.walk();
+                // For `const`, the field has the commas too.
+                let names = n.children_by_field_name("name", &mut cursor);
+                let names = names.filter(|c| c.is_named());
+                let mut parts: Vec<_> = names.map(|c| vec![c.byte_range()]).collect();
+                let mut cursor = n.walk();
+                let values: Vec<_> = n
+                    .child_by_field_name("value")
+                    .into_iter()
+                    .flat_map(|v| v.named_children(&mut cursor).collect::<Vec<_>>())
+                    .filter(|v| v.kind() != "comment")
+                    .collect();
+                // In `a, b = f()` the value belongs to all names.
+                if values.len() == parts.len() {
+                    for (part, value) in parts.iter_mut().zip(values) {
+                        part.push(value.byte_range());
+                    }
+                }
                 Some(Decl {
-                    shared: n.children_by_field_name("name", &mut cursor).count() > 1,
+                    shared: Shared::new(parts),
                     ..Decl::new(self.field(n, "name")?, None)
                 })
             }
@@ -452,8 +429,11 @@ impl<'d> Walk<'d> {
                 let left = n.named_child(0).filter(|c| c.kind() == "assignment")?;
                 let value = left.child_by_field_name("right");
                 let left = left.child_by_field_name("left")?;
+                let next = value.filter(|v| v.kind() == "assignment");
+                let next = next.and_then(|v| v.child_by_field_name("left"));
+                let parts = [Some(left), next].into_iter().flatten();
                 (left.kind() == "identifier").then(|| Decl {
-                    shared: value.is_some_and(|v| v.kind() == "assignment"),
+                    shared: Shared::new(parts.map(|p| vec![p.byte_range()]).collect()),
                     ..Decl::new(self.text(left), None)
                 })
             }
@@ -497,6 +477,15 @@ impl<'d> Walk<'d> {
                 let many = left.kind() == "left_assignment_list";
                 let first = if many { left.named_child(0)? } else { left };
                 let (receiver, name) = self.constant(first)?;
+                let chain = value.filter(|v| v.kind() == "assignment");
+                let mut others: Vec<Node> = chain
+                    .and_then(|v| v.child_by_field_name("left"))
+                    .into_iter()
+                    .collect();
+                if many {
+                    let mut cursor = left.walk();
+                    others.extend(left.named_children(&mut cursor).skip(1));
+                }
                 // `Point = Struct.new(:x) do ... end` has methods.
                 let block = value.and_then(|v| v.child_by_field_name("block"));
                 let block = block.filter(|b| b.kind() == "do_block");
@@ -504,7 +493,10 @@ impl<'d> Walk<'d> {
                     receiver,
                     span: block.and_then(ruby_body),
                     has_members: true,
-                    shared: many || value.is_some_and(|v| v.kind() == "assignment"),
+                    shared: (many || chain.is_some()).then(|| Shared {
+                        own: vec![first.byte_range()],
+                        others: others.iter().map(Node::byte_range).collect(),
+                    }),
                     ..Decl::new(name, block.and_then(|b| b.child_by_field_name("body")))
                 })
             }
@@ -555,14 +547,13 @@ impl<'d> Walk<'d> {
             }
             "lexical_declaration" | "variable_declaration" => {
                 let mut cursor = n.walk();
-                let mut all = n
-                    .named_children(&mut cursor)
-                    .filter(|c| c.kind() == "variable_declarator");
-                let first = all.next()?;
+                let all = n.named_children(&mut cursor);
+                let all: Vec<_> = all.filter(|c| c.kind() == "variable_declarator").collect();
+                let first = all.first()?;
                 let value = first.child_by_field_name("value");
                 Some(Decl {
-                    shared: all.next().is_some(),
-                    ..Decl::new(self.field(first, "name")?, value.and_then(function_body))
+                    shared: Shared::new(all.iter().map(|d| vec![d.byte_range()]).collect()),
+                    ..Decl::new(self.field(*first, "name")?, value.and_then(function_body))
                 })
             }
             "public_field_definition" | "field_definition" => {

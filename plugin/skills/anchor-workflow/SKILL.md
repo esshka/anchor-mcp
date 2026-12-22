@@ -117,7 +117,7 @@ Nothing was written, so the file is safe. Read the reason:
 
 ## Files that changed
 
-- To see what changed since your last output: `anchor_read` with `since: "<your version>"`. It returns only the changed lines, not the file.
+- To see what changed since your last output: `anchor_read` with `since: "<your version>"`. It returns only the changed lines, not the file. If the answer says `incomplete`, you have not seen the changes: repeat the call with the `budget` that it gives.
 - To check old anchors: `anchor_verify`.
 - To undo your last edit: `anchor_edit` with the current `version` and `restore: "<was version>"`. It works while the server runs. It replaces the full file: if others changed the file after your edit, do not use it, because it removes their work too. Correct your edit in place of that.
 

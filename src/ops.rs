@@ -144,16 +144,22 @@ fn delta(ws: &Workspace, p: &ReadParams, since: &str) -> Answer {
         return Ok(format!("{} unchanged", title(ws, &real, &new)));
     }
     let mut out = Out::new(p.budget);
-    out.line(&format!(
+    let head = format!(
         "{} (was @{version:08x}; `-` has old line numbers)",
         title(ws, &real, &new)
-    ));
-    let lines = diff_lines(&old, &new, false);
-    let shown = lines.iter().take_while(|l| out.line(l)).count();
-    if shown < lines.len() {
-        out.omit(format!("{} changed lines", lines.len() - shown));
+    );
+    let lines = [vec![head], diff_lines(&old, &new, false)].concat();
+    if lines.iter().all(|l| out.line(l)) {
+        return Ok(out.finish());
     }
-    Ok(out.finish())
+    // The new version, or its anchors, would let the caller edit lines that it did not see.
+    Ok(format!(
+        "{} incomplete: {} changed lines not shown. Repeat with `budget: {}`{}",
+        title(ws, &real, &old),
+        lines.len() - 1,
+        Out::budget_for(&lines),
+        unseen(&Proof::Snapshot(old), &new)
+    ))
 }
 
 pub fn proof(

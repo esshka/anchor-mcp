@@ -184,9 +184,7 @@ impl Workspace {
             return Err(format!("{name}: larger than 10 MB"));
         }
         let bytes = fs::read(path).map_err(|e| format!("{name}: {e}"))?;
-        if bytes.contains(&0) {
-            return Err(format!("{name}: binary file"));
-        }
+        readable(&bytes).map_err(|e| format!("{name}: {e}"))?;
         String::from_utf8(bytes).map_err(|_| format!("{name}: not UTF-8"))
     }
 
@@ -306,6 +304,17 @@ impl Workspace {
             false => move_to_free(from, to).map_err(fail),
         })?;
         self.remember(to, &Arc::new(Doc::new(doc.raw(), to)));
+        Ok(())
+    }
+}
+
+/// The limits for the content of a file. A write obeys them too: `still` must read the result.
+pub fn readable(bytes: &[u8]) -> Result<(), &'static str> {
+    if bytes.len() as u64 > MAX_FILE {
+        Err("larger than 10 MB")
+    } else if bytes.contains(&0) {
+        Err("binary file")
+    } else {
         Ok(())
     }
 }

@@ -11,6 +11,19 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 - Use symbols, `replace_body`, and the syntax check in Ruby files (`.rb`, `.rake`, `.gemspec`, `.ru`, `.rbi`). Names such as `User#save` work too. [BL-068]
 
+### Changed
+
+- `anchor_read` with `since` does not cut long lines. If the changes are larger than the budget, the answer shows no lines and no new version. It gives the budget that is sufficient. [BL-056]
+- The full name of a method in a generic Rust `impl` has the type arguments: `impl S<u8>::value`. `S::value` still works if only one method matches. [BL-053]
+
+### Fixed
+
+- Do not let an edit of a Rust method reach an equal method of a different `impl`, for example `S<u16>` in place of `S<u8>`. Without a known version, a checksum needs the full name with the `impl`. [BL-053]
+- Do not change `b` with a `substitute` at `a` in `const a = old(), b = old()`. [BL-054]
+- Give the file its old text back if its rename fails after an edit. If this is not possible, name the files that keep the new state. Before, the answer was `nothing written`. [BL-055]
+- Do not give the current version if `since` does not show all changes. Before, the caller could overwrite changes that it did not see. [BL-056]
+- Reject an edit that makes a file binary or larger than 10 MB. Before, Anchor could not read its own result. [BL-035]
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

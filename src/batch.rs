@@ -15,7 +15,7 @@ use crate::doc::Doc;
 use crate::edit::{Change, Edit, Op, Proof, apply, plan};
 use crate::ops::{Answer, proof, title};
 use crate::render::diff_lines;
-use crate::store::Workspace;
+use crate::store::{Workspace, readable};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -108,7 +108,8 @@ pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
     let (mut ready, mut problems) = (Vec::new(), Vec::new());
     for ((path, to), file) in paths.into_iter().zip(&p.files) {
         let name = ws.show(&path);
-        match prepare(ws, path, to, file, p.allow_syntax_errors) {
+        let made = prepare(ws, path, to, file, p.allow_syntax_errors);
+        match made.and_then(checked) {
             Ok(r) => ready.push(r),
             Err(e) => problems.push(format!("{name}: {e}")),
         }
@@ -129,6 +130,14 @@ pub fn edit(ws: &Workspace, p: &EditParams) -> Answer {
     }
     let all = ready.into_iter().map(|r| r.report);
     Ok(all.collect::<Vec<_>>().join("\n"))
+}
+
+fn checked(r: Ready) -> Result<Ready, String> {
+    if let Action::Write { new, .. } | Action::Create { new } | Action::Move { new, .. } = &r.action
+    {
+        readable(new.raw().as_bytes()).map_err(|e| format!("cannot write the result: {e}"))?;
+    }
+    Ok(r)
 }
 
 /// The real path of the file, and a check that the entry asks for one thing.
@@ -163,9 +172,11 @@ fn source(ws: &Workspace, f: &FileEdit) -> Result<PathBuf, String> {
 
 fn write_all(ws: &Workspace, ready: &[Ready]) -> Result<(), String> {
     for (i, r) in ready.iter().enumerate() {
-        let Err(e) = write(ws, r) else { continue };
+        let Err((e, own)) = write(ws, r) else {
+            continue;
+        };
         let undo = ready[..i].iter().rev().filter_map(|r| undo(ws, r).err());
-        let left: Vec<String> = undo.collect();
+        let left: Vec<String> = own.into_iter().chain(undo).collect();
         return Err(if left.is_empty() {
             format!("REJECTED: nothing written, in all files\n{e}")
         } else {
@@ -176,23 +187,25 @@ fn write_all(ws: &Workspace, ready: &[Ready]) -> Result<(), String> {
     Ok(())
 }
 
-fn write(ws: &Workspace, r: &Ready) -> Result<(), String> {
-    match &r.action {
+/// The second part of the error is set if the file itself keeps a new state.
+fn write(ws: &Workspace, r: &Ready) -> Result<(), (String, Option<String>)> {
+    let done = match &r.action {
         Action::Nothing => Ok(()),
         Action::Write { old, new } => ws.replace(&r.path, old, new),
         Action::Create { new } => ws.create(&r.path, new),
         Action::Remove { old } => ws.remove(&r.path, old),
         Action::Move { to, old, new } => {
-            if old.version != new.version {
-                ws.replace(&r.path, old, new)?;
+            let edited = old.version != new.version;
+            if edited {
+                ws.replace(&r.path, old, new).map_err(|e| (e, None))?;
             }
-            let moved = ws.rename(&r.path, to, new);
-            if moved.is_err() && old.version != new.version {
-                ws.replace(&r.path, new, old)?;
-            }
-            moved
+            return ws.rename(&r.path, to, new).map_err(|e| {
+                let back = edited.then(|| ws.replace(&r.path, new, old));
+                (e, back.and_then(Result::err))
+            });
         }
-    }
+    };
+    done.map_err(|e| (e, None))
 }
 
 fn undo(ws: &Workspace, r: &Ready) -> Result<(), String> {
@@ -202,7 +215,8 @@ fn undo(ws: &Workspace, r: &Ready) -> Result<(), String> {
         Action::Create { new } => ws.remove(&r.path, new),
         Action::Remove { old } => ws.create(&r.path, old),
         Action::Move { to, old, new } => {
-            ws.rename(to, &r.path, new)?;
+            ws.rename(to, &r.path, new)
+                .map_err(|e| format!("{} (still at {})", e, ws.show(to)))?;
             if old.version != new.version {
                 ws.replace(&r.path, new, old)?;
             }
@@ -449,4 +463,71 @@ fn syntax(old: &Doc, new: &Doc) -> Result<(), String> {
         .map(|e| format!("line {}:{} of the result: {}", e.line, e.column, e.what))
         .collect();
     Err(format!("new syntax error: {}", list.join("; ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A NUL makes the undo fail. `checked` stops it before `write_all`, so only this test gets here.
+    #[test]
+    fn a_failed_undo_names_the_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Workspace::new(dir.path(), &[]).unwrap();
+        let path = |name: &str| ws.cwd.join(name);
+        let doc = |text: &str| Arc::new(Doc::new(text.into(), Path::new("a.txt")));
+        let ready = |name: &str, action| Ready {
+            path: path(name),
+            action,
+            known: None,
+            report: String::new(),
+        };
+        let (old, good, bad) = (doc("old\n"), doc("new\n"), doc("\0\n"));
+        let text = |name: &str| std::fs::read_to_string(path(name)).unwrap();
+        let reset = || {
+            for name in ["a.txt", "b.txt", "c.txt"] {
+                std::fs::write(path(name), "old\n").unwrap();
+            }
+        };
+        let write = |name: &str, new: &Arc<Doc>| {
+            let (old, new) = (old.clone(), new.clone());
+            ready(name, Action::Write { old, new })
+        };
+        let moved = |new: &Arc<Doc>, to: &str| {
+            let (old, new, to) = (old.clone(), new.clone(), path(to));
+            ready("b.txt", Action::Move { to, old, new })
+        };
+
+        // `c.txt` exists, so the move fails after a good replacement.
+        reset();
+        let e = write_all(&ws, &[write("a.txt", &good), moved(&good, "c.txt")]).unwrap_err();
+        assert!(e.starts_with("REJECTED: nothing written"), "{e}");
+        assert_eq!(
+            (text("a.txt"), text("b.txt")),
+            ("old\n".into(), "old\n".into())
+        );
+
+        // The file of the failed move does not get its old text back. The earlier one does.
+        let e = write_all(&ws, &[write("a.txt", &good), moved(&bad, "new.txt")]).unwrap_err();
+        assert!(
+            e.starts_with("FAILED") && !e.contains("nothing written"),
+            "{e}"
+        );
+        let left = e.split_once("keep the new state: ").unwrap().1;
+        assert!(left.contains("b.txt") && !left.contains("a.txt"), "{e}");
+        assert_eq!(
+            (text("a.txt"), text("b.txt")),
+            ("old\n".into(), "\0\n".into())
+        );
+
+        // An earlier file does not get its old text back.
+        reset();
+        let e = write_all(&ws, &[write("a.txt", &bad), moved(&good, "c.txt")]).unwrap_err();
+        let left = e.split_once("keep the new state: ").unwrap().1;
+        assert!(left.contains("a.txt") && !left.contains("b.txt"), "{e}");
+        assert_eq!(
+            (text("a.txt"), text("b.txt")),
+            ("\0\n".into(), "old\n".into())
+        );
+    }
 }

@@ -53,6 +53,51 @@ fn the_version_after_a_rebase_does_not_cover_unseen_work() {
 }
 
 #[test]
+fn an_incomplete_delta_does_not_give_the_current_version() {
+    let long = format!("{}other_agent();", "x(); ".repeat(400));
+    for (work, budgets) in [
+        ("other_agent(); ".repeat(12), [0, 30]),
+        ("other_agent();\n".repeat(40), [30, 100]),
+        // Longer than the part of a line that a read shows.
+        (long, [30, 400]),
+    ] {
+        let b = Bed::new(&[("a.rs", RS)]);
+        let v1 = b.version("a.rs");
+        b.write("a.rs", &RS.replace("old();", &work));
+        let now = b.version("a.rs");
+        let known = version(&b.edit(body(&v1, "first", "new();")).unwrap());
+        let read = |budget: usize| {
+            let p = json!({"targets": ["a.rs"], "since": known, "budget": budget});
+            ops::read(&b.ws, &from(p)).unwrap()
+        };
+        let current = b.version("a.rs");
+        let mut out = String::new();
+        for budget in budgets {
+            out = read(budget);
+            assert!(
+                out.contains("incomplete") && out.contains("second"),
+                "{out}"
+            );
+            assert!(!out.contains(&current) && !out.contains(&now), "{out}");
+            assert_eq!(version(&out), known);
+            let e = b
+                .edit(body(&version(&out), "second", "mine();"))
+                .unwrap_err();
+            assert!(e.contains("stale"), "{e}");
+        }
+        // The answer tells the budget that is sufficient, and not more.
+        let need = out.split("`budget: ").nth(1).unwrap();
+        let need: usize = need.split('`').next().unwrap().parse().unwrap();
+        assert!(read(need - 1).contains("incomplete"));
+        let full = read(need);
+        assert!(!full.contains("not shown") && full.matches("other_agent").count() > 0);
+        assert_eq!(version(&full), current);
+        b.edit(body(&version(&full), "second", "mine();")).unwrap();
+        assert!(!b.text("a.rs").contains("other_agent"));
+    }
+}
+
+#[test]
 fn edits_without_other_work_need_no_new_read() {
     let b = Bed::new(&[("a.rs", RS)]);
     let out = b

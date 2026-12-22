@@ -5,6 +5,8 @@ use similar::{Algorithm, DiffOp, capture_diff_slices};
 use crate::doc::Doc;
 
 const MAX_LINE: usize = 1000;
+// ponytail: 3 bytes for each token is a safe estimate for code, not a tokenizer.
+const BYTES_PER_TOKEN: usize = 3;
 
 /// Output with a token limit. It keeps the text that fits and lists the rest.
 pub struct Out {
@@ -17,10 +19,15 @@ impl Out {
     pub fn new(budget: Option<usize>) -> Out {
         Out {
             text: String::new(),
-            // ponytail: 3 bytes for each token is a safe estimate for code, not a tokenizer.
-            max_bytes: budget.unwrap_or(8000).saturating_mul(3),
+            max_bytes: budget.unwrap_or(8000).saturating_mul(BYTES_PER_TOKEN),
             omitted: Vec::new(),
         }
+    }
+
+    /// The smallest budget for all these lines.
+    pub fn budget_for(lines: &[String]) -> usize {
+        let bytes: usize = lines.iter().map(|l| l.len() + 1).sum();
+        bytes.div_ceil(BYTES_PER_TOKEN)
     }
 
     /// Adds a line if it fits.
@@ -65,7 +72,8 @@ pub fn clip(line: &str) -> String {
 }
 
 /// Changed lines only. `-` lines have old numbers. All other lines have new anchors.
-/// Without `show_old`, removed lines are a range, because the reader has them.
+/// Without `show_old`, removed lines are a range, because the reader has them, and new
+/// lines are complete, because the reader gets a version that covers them.
 pub fn diff_lines(old: &Doc, new: &Doc, show_old: bool) -> Vec<String> {
     let mut out = Vec::new();
     for op in capture_diff_slices(Algorithm::Myers, &old.hashes(), &new.hashes()) {
@@ -84,7 +92,10 @@ pub fn diff_lines(old: &Doc, new: &Doc, show_old: bool) -> Vec<String> {
             });
         }
         let sign = if same_size && !show_old { '~' } else { '+' };
-        out.extend(n.map(|i| format!("{sign}{}", numbered(new, i))));
+        out.extend(n.map(|i| match show_old {
+            true => format!("{sign}{}", numbered(new, i)),
+            false => format!("{sign}{}|{}", new.anchor(i, i + 1), new.line(i)),
+        }));
     }
     out
 }

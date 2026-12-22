@@ -8,6 +8,7 @@ Version: 0.3.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 | --- | --- | --- |
 | `doc.rs` | `Doc`: one immutable file version, its lines, hashes, tags, and lazy symbols | No |
 | `anchor.rs` | The parser for anchors, versions, and targets | No |
+| `symbol.rs` | The names of a symbol, and the parts of a declaration with more names | No |
 | `lang.rs` | `tree-sitter`: symbols and syntax errors for 6 languages | No |
 | `locate.rs` | The relocation of lines from an old version | No |
 | `edit.rs` | Anchor resolution, the edit plan, and the new text | No |

@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::anchor::{Anchor, Place, Pos, parse_anchor};
 use crate::doc::Doc;
-use crate::lang::{Lang, Splice, Symbol};
+use crate::lang::{Lang, Parsed, Splice, Symbol};
 use crate::locate::{aligned, only, relocate};
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
@@ -143,6 +143,17 @@ fn lines<'a>(
     }
 }
 
+fn named<'a>(parsed: &'a Parsed, full: &str) -> Vec<&'a Symbol> {
+    let all = parsed.symbols.iter();
+    all.filter(|s| s.full_name() == full).collect()
+}
+
+/// Two blocks with `#[cfg]` can have equal names, and a new one can be the copy of the old one.
+fn copied(old: &Doc, new: &Doc, full: &str) -> bool {
+    let count = |d: &Doc| d.parsed().map_or(0, |p| named(p, full).len());
+    count(new) > 1 && count(old) != count(new)
+}
+
 /// The lines must be in the same symbol, and a comparison of its two versions must keep them.
 /// Without a symbol, the comparison is of the full files.
 fn same_place(old: &Doc, start: usize, end: usize, new: &Doc, new_start: usize) -> bool {
@@ -154,15 +165,19 @@ fn same_place(old: &Doc, start: usize, end: usize, new: &Doc, new_start: usize) 
     if names != home(new, new_start, new_start + end - start) {
         return false;
     }
+    if [&names.0, &names.1]
+        .into_iter()
+        .flatten()
+        .any(|n| copied(old, new, n))
+    {
+        return false;
+    }
     let region = |d: &Doc| {
         let name = names.0.as_ref().filter(|n| names.1.as_ref() == Some(n))?;
-        let mut all = d
-            .parsed()?
-            .symbols
-            .iter()
-            .filter(|s| s.full_name() == *name);
-        let first = all.next()?;
-        all.next().is_none().then_some(first.start..first.end)
+        match named(d.parsed()?, name)[..] {
+            [s] => Some(s.start..s.end),
+            _ => None,
+        }
     };
     let (before, after) = match (region(old), region(new)) {
         (Some(o), Some(n)) => (o, n),
@@ -217,8 +232,12 @@ fn symbol<'a>(
             let before = symbol(old, &Proof::Current, name, sum)
                 .map_err(|e| format!("wrong anchor for version {:08x}: {e}", old.version))?;
             let full = before.full_name();
-            let same_name = parsed.symbols.iter().filter(|s| s.full_name() == full);
-            equal(same_name.collect(), old.checksum(before.start, before.end))
+            if copied(old, cur, &full) {
+                return Err(format!(
+                    "stale: there are now more or fewer symbols `{full}`"
+                ));
+            }
+            equal(named(parsed, &full), old.checksum(before.start, before.end))
         }
         (Proof::ChecksumOnly, None) => {
             return Err("a symbol needs a known `version` or a checksum".into());
@@ -397,11 +416,27 @@ fn substitute(cur: &Doc, edit: &Edit, at: &Found, index: usize) -> Result<Vec<Ch
     }
     let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
     let (first, last) = (word(find.chars().next()), word(find.chars().next_back()));
-    let changes: Vec<Change> = cur.text[scope.clone()]
+    let mut spans: Vec<Range<usize>> = cur.text[scope.clone()]
         .match_indices(&find)
         .map(|(i, _)| scope.start + i..scope.start + i + find.len())
         .filter(|s| !(first && word(cur.text[..s.start].chars().next_back())))
         .filter(|s| !(last && word(cur.text[s.end..].chars().next())))
+        .collect();
+    if let Some(shared) = at.symbol.and_then(|s| s.shared.as_ref()) {
+        let is_in = |parts: &[Range<usize>], s: &Range<usize>| {
+            parts.iter().any(|p| p.start <= s.start && s.end <= p.end)
+        };
+        let found = !spans.is_empty();
+        spans.retain(|s| !is_in(&shared.others, s));
+        if found && (spans.is_empty() || !spans.iter().all(|s| is_in(&shared.own, s))) {
+            return Err(
+                "`find` also belongs to a different name in this declaration: use a line anchor"
+                    .into(),
+            );
+        }
+    }
+    let changes: Vec<Change> = spans
+        .into_iter()
         .map(|span| Change {
             splice: Splice {
                 span,
@@ -424,7 +459,7 @@ fn own_lines(cur: &Doc, s: &Symbol) -> Result<(), String> {
     let first = cur.line_at(s.node.start);
     let before = &cur.text[cur.lines[first].start..s.node.start];
     let after = &cur.text[s.node.end.min(cur.lines[s.end - 1].end)..cur.lines[s.end - 1].end];
-    if before.trim().is_empty() && no_code(after, cur.lang) && !s.shared {
+    if before.trim().is_empty() && no_code(after, cur.lang) && s.shared.is_none() {
         Ok(())
     } else {
         Err(format!(

@@ -11,3 +11,4 @@ pub mod ops;
 pub mod render;
 pub mod review;
 pub mod store;
+pub mod symbol;

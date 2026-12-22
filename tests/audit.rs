@@ -213,6 +213,167 @@ fn a_symbol_edit_keeps_the_code_next_to_it() {
     assert_eq!(b.text("a.rs"), "fn a() { y() } fn b() { x() }\n");
 }
 
+#[test]
+fn a_method_does_not_move_to_a_different_implementation() {
+    let method = |n: u32| format!("    fn value(&self) -> u32 {{\n        {n}\n    }}\n");
+    let part = |head: &str, n: u32| format!("{head} {{\n{}}}\n", method(n));
+    // The first head is the one that the caller selects.
+    for (mine, other, name) in [
+        ("impl S<u8>", "impl S<u16>", "S::value"),
+        ("impl S<a::T>", "impl S<b::T>", "S::value"),
+        ("impl One for S", "impl Two for S", "S::value"),
+        ("impl One<u8> for S", "impl One<u16> for S", "S::value"),
+        (
+            "#[cfg(unix)]\nimpl S",
+            "#[cfg(windows)]\nimpl S",
+            "S::value",
+        ),
+        ("mod one", "mod two", "value"),
+    ] {
+        let b = Bed::new(&[("a.rs", &part(mine, 1))]);
+        let v = b.version("a.rs");
+        let shown = b.read(json!([format!("a.rs::{name}")]));
+        let sum = shown.lines().nth(1).unwrap().rsplit_once('@').unwrap().1;
+        let line = b.at("a.rs", part(mine, 1).lines().count() - 2);
+        b.write("a.rs", &(part(mine, 2) + &part(other, 1)));
+        for at in [name.to_string(), format!("{name}@{sum}")] {
+            let edit = json!({"op": "replace_body", "at": at, "text": "3"});
+            rejected(&b, "a.rs", Some(&v), edit);
+        }
+        rejected(
+            &b,
+            "a.rs",
+            Some(&v),
+            json!({"op": "replace", "at": line, "text": "        3"}),
+        );
+        if !mine.starts_with('#') {
+            let edit = json!({"op": "replace_body", "at": format!("{name}@{sum}"), "text": "3"});
+            rejected(&b, "a.rs", None, edit);
+        }
+
+        // The method did not change, but its place in the file did.
+        if !mine.starts_with('#') {
+            b.write("a.rs", &(part(other, 1) + &part(mine, 1)));
+            let edit = json!({"op": "replace_body", "at": name, "text": "3"});
+            b.edit(call("a.rs", Some(&v), edit)).unwrap();
+            assert_eq!(b.text("a.rs"), part(other, 1) + &part(mine, 3));
+        }
+    }
+}
+
+#[test]
+fn a_checksum_without_a_version_accepts_each_separator() {
+    for (file, text, name) in [
+        (
+            "a.rb",
+            "class User\n  def save\n    1\n  end\nend\n",
+            "User#save",
+        ),
+        (
+            "a.py",
+            "class User:\n    def save(self):\n        1\n",
+            "User.save",
+        ),
+        (
+            "a.rs",
+            "impl S<a::T> {\n    fn v() {\n        1\n    }\n}\n",
+            "impl S<a::T>::v",
+        ),
+    ] {
+        let b = Bed::new(&[(file, text)]);
+        let shown = b.read(json!([format!("{file}::{name}")]));
+        let sum = shown.lines().nth(1).unwrap().rsplit_once('@').unwrap().1;
+        let edit = json!({"op": "replace_body", "at": format!("{name}@{sum}"), "text": "2"});
+        b.edit(call(file, None, edit)).unwrap();
+        assert_eq!(b.text(file), text.replace('1', "2"));
+    }
+}
+
+#[test]
+fn an_exact_name_selects_one_implementation() {
+    let text = "impl S<u8> { fn v() { old() } }\nimpl S<u16> { fn v() { old() } }\n";
+    let b = Bed::new(&[("a.rs", text)]);
+    let v = b.version("a.rs");
+    let edit = |at: &str| json!({"op": "substitute", "at": at, "find": "old", "text": "next"});
+    let e = b.edit(call("a.rs", Some(&v), edit("S::v"))).unwrap_err();
+    assert!(
+        e.contains("ambiguous") && e.contains("impl S<u16>::v "),
+        "{e}"
+    );
+    b.edit(call("a.rs", Some(&v), edit("impl S<u16>::v")))
+        .unwrap();
+    assert_eq!(
+        b.text("a.rs"),
+        "impl S<u8> { fn v() { old() } }\nimpl S<u16> { fn v() { next() } }\n"
+    );
+}
+
+#[test]
+fn substitute_keeps_the_other_names_of_a_declaration() {
+    let go = |s: &str| format!("package p\n{s}\n");
+    let (go1, go2) = (
+        go("var a, b = old(), old()"),
+        go("var a, b = next(), old()"),
+    );
+    for (file, before, after) in [
+        (
+            "a.ts",
+            "export const a = old(), b = old();\n",
+            "export const a = next(), b = old();\n",
+        ),
+        (
+            "a.js",
+            "let a = old(),\n    b = old();\n",
+            "let a = next(),\n    b = old();\n",
+        ),
+        ("a.go", &go1, &go2),
+        (
+            "a.rb",
+            "a = 1\nA = f(<<~T); g(old)\n  old\nT\n",
+            "a = 1\nA = f(<<~T); g(old)\n  next\nT\n",
+        ),
+        (
+            "b.go",
+            "package p\nconst (\n\ta, b = old(),\n\t\told()\n)\n",
+            "package p\nconst (\n\ta, b = next(),\n\t\told()\n)\n",
+        ),
+    ] {
+        let b = Bed::new(&[(file, before)]);
+        let at = if file == "a.rb" { "A" } else { "a" };
+        let edit = json!({"op": "substitute", "at": at, "find": "old", "text": "next"});
+        b.edit(call(file, Some(&b.version(file)), edit)).unwrap();
+        assert_eq!(b.text(file), after);
+    }
+    for (file, text) in [
+        // The match belongs to `b` only.
+        ("a.ts", "const a = 1, b = old();\n"),
+        ("a.js", "let a = 1,\n    b = old();\n"),
+        ("a.go", "package p\nvar a, b = 1, old()\n"),
+        // The match belongs to all names.
+        ("b.go", "package p\nvar a, b = old()\n"),
+        ("c.go", "package p\nvar a, b old = old(1), 2\n"),
+        ("a.py", "a = b = old()\n"),
+        ("a.rb", "A = B = old()\n"),
+        ("b.rb", "A, B = old(), old()\n"),
+    ] {
+        let b = Bed::new(&[(file, text), ("ok.txt", "old\n")]);
+        let (v, ok) = (b.version(file), b.version("ok.txt"));
+        let edit =
+            |at: &str| json!([{"op": "substitute", "at": at, "find": "old", "text": "next"}]);
+        let e = b
+            .edit(json!({"files": [
+                {"path": "ok.txt", "version": ok, "edits": edit("*")},
+                {"path": file, "version": v, "edits": edit(if file.ends_with("rb") { "A" } else { "a" })}
+            ]}))
+            .unwrap_err();
+        assert!(e.contains("a different name"), "{file}: {e}");
+        assert_eq!(
+            (b.text(file), b.text("ok.txt")),
+            (text.into(), "old\n".into())
+        );
+    }
+}
+
 struct Rng(u64);
 impl Rng {
     fn below(&mut self, n: usize) -> usize {
