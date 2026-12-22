@@ -7,6 +7,8 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 ### Added
 
 - Use symbols, `replace_body`, and the syntax check in Dart, Swift, and Kotlin files (`.dart`, `.swift`, `.kt`, `.kts`). `V.f` finds a method in an `extension V` of Swift and in the companion of a Kotlin class. [BL-073]
@@ -128,6 +130,7 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - Publish the project with the MIT license. Install it from `github.com/esshka/anchor-mcp`. [BL-018]
 - Require Rust 1.90 or later, because `tree-sitter` needs it. The documents said 1.89. [BL-022]
 
+[0.6.0]: https://github.com/esshka/anchor-mcp/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/esshka/anchor-mcp/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/esshka/anchor-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/esshka/anchor-mcp/compare/v0.3.0...v0.4.0

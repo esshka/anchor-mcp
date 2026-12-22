@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-075`
+**Next ID:** `BL-076`
 
 ## Active Items
 
@@ -86,50 +86,11 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## Completed (Unreleased)
 
-### BL-074: Keep a line in its `#if` branch in Swift
-
-- **ID:** BL-074
-- **Title:** Keep a line in its `#if` branch in Swift
-- **Status:** `DONE`
-- **Priority:** `P1`
-- **Type:** `BUG`
-- **Goal:** Do not move an edit from `#if DEBUG` to `#else` after a different agent changed the file.
-- **Scope:**
-  - `src/flow.rs`, `tests/flow.rs`, and `docs/DESIGN.md`.
-- **Acceptance Criteria:**
-  - When a line is now in a different branch of `#if`, `#elseif`, or `#else`, or out of the block, the edit is rejected.
-  - When the condition of the `#if` changed, the edit is rejected.
-  - When the line moved in the same branch, the edit still finds it.
-- **Approval:** The maintainer approved this item on 2026-12-22.
-- **Result:** Four new cases and one new condition in `tests/flow.rs` test the criteria. The Swift grammar puts a directive next to its code, not around it, so `src/flow.rs` now reads the directives before the line.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
-### BL-073: Add Dart, Swift, and Kotlin symbols
-
-- **ID:** BL-073
-- **Title:** Add Dart, Swift, and Kotlin symbols
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `FEAT`
-- **Goal:** Use symbols and the syntax check in mobile applications.
-- **Scope:**
-  - `src/mobile.rs`, `src/lang.rs`, `src/flow.rs`, `src/tokens.rs`, `Cargo.toml`, the tests, and the documents. The tools and their parameters do not change.
-- **Acceptance Criteria:**
-  - When a file is Dart, Swift, or Kotlin, the outline shows the declarations and their members.
-  - When an edit uses `replace_body` on a function or on a Swift computed property, the signature does not change.
-  - When an edit adds a syntax error, the server rejects it.
-  - When a line is now in a different branch of `if`, `switch`, `when`, or `try`, the edit is rejected.
-  - When a declaration has more than one name, an edit of the first name does not change the others.
-- **Approval:** The maintainer invited this change on 2026-12-22.
-- **Result:** `tests/mobile.rs` and the new cases in `tests/flow.rs` have a test for each criterion. A manual check read private applications: a false syntax error in 0 of 3580 Dart files, 5 of 762 Swift files, and 1 of 822 Kotlin files. It also made 2621 `replace_body` edits with the same body in 636 files: no code changed, and 2 edits in one Swift file were rejected because of a false syntax error. `src/flow.rs` now reads the nodes between two blocks, because the grammars of Swift and Dart have no name for the `else` and the `on E` parts. `tree-sitter-kotlin` comes from a fixed Git commit, because its release 0.3.8 needs `tree-sitter` before 0.23. `tree-sitter-kotlin-ng` 1.1.0 had a false syntax error in 39 of the 822 files. Limits: enum cases, SwiftUI `#Preview` blocks, and Kotlin constructor parameters are not symbols. `replace_body` does not work for Kotlin `init` blocks, accessors, and secondary constructors. A Swift property with the name `open` can give a false syntax error.
-- **Completed:** 2026-12-22
-- **Version:** Unreleased
-
 ## Archive Index
 
 | Version | Date | Items | IDs | File |
 | --- | --- | --- | --- | --- |
+| 0.6.0 | 2026-12-22 | 3 | BL-073 to BL-075 | [`docs/backlog/v0.6.md`](docs/backlog/v0.6.md) |
 | 0.5.1 | 2026-12-22 | 7 | BL-042, BL-063 to BL-067, BL-072 | [`docs/backlog/v0.5.1.md`](docs/backlog/v0.5.1.md) |
 | 0.5.0 | 2026-12-22 | 14 | BL-029, BL-031 to BL-033, BL-041, BL-043, BL-057 to BL-062, BL-070 to BL-071 | [`docs/backlog/v0.5.md`](docs/backlog/v0.5.md) |
 | 0.4.0 | 2026-12-22 | 7 | BL-035, BL-053 to BL-056, BL-068 to BL-069 | [`docs/backlog/v0.4.md`](docs/backlog/v0.4.md) |
