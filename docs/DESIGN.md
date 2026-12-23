@@ -160,6 +160,7 @@ The server stops at a full line and lists the targets that did not fit, in a for
 - The server and the CLI obey the `Read(...)` and `Edit(...)` deny rules of Claude Code, also when a different client starts them.
   They read the managed, user, project, and local settings again for each call. A blocked file is not in an outline, a search, or a diff.
   The rule applies to the path in the call and to the real file, so a symbolic link does not avoid it.
+  On Windows, rules use the POSIX form of a path, as in Claude Code: `//c/a` is `C:\a`, and `//**/.env` applies to all drives.
   If a settings file is damaged, all calls fail, because the rules are not known.
 - Without a deny rule, the server can read `.env` below a root. `ask` rules, `--settings` files, and rules that the system administrator sets with MDM are not read.
 
