@@ -7,6 +7,10 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+### Security
+
+- Obey absolute deny rules on Windows. Before, Anchor ignored `Read(//c/...)`, and `Read(//**/.env)` and `Read` applied to one drive only. [BL-076]
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

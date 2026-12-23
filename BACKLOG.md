@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-076`
+**Next ID:** `BL-077`
 
 ## Active Items
 
@@ -85,6 +85,26 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Result:** After `BL-049`, the output tokens (-10%) and the time (-5%) obey the criterion. The new input tokens (+9%) and the cached input tokens (+17%) do not. `bench/RESULTS.md` section 7.
 
 ## Completed (Unreleased)
+
+### BL-076: Obey absolute deny rules on Windows
+
+- **ID:** BL-076
+- **Title:** Obey absolute deny rules on Windows
+- **Status:** `DONE`
+- **Priority:** `P1`
+- **Type:** `SECURITY`
+- **Goal:** Anchor must not open a file that a deny rule of Claude Code blocks. On Windows, it ignored rules such as `Read(//c/Users/me/key.txt)`.
+- **Scope:**
+  - `src/deny.rs`, `docs/DESIGN.md` section 8, `tests/deny.rs`.
+  - Tests that fail on Windows only because of the test: `tests/edit.rs`, `tests/files.rs`.
+- **Acceptance Criteria:**
+  - When a deny rule has the form `//c/path`, the app blocks that path on the drive `C:` and no other drive.
+  - When a deny rule is `//**/.env` or `Read`, the app applies it to all drives and network shares.
+  - When `cargo test` runs on Windows, all tests pass.
+- **Approval:** The user approved this item on 2026-12-23.
+- **Result:** `tests/deny.rs`: `absolute_rules_match_windows_paths` tests both forms of a path, other drives, and network shares, and fails without the change. `rules_match_as_in_claude_code` uses the POSIX form. All tests pass on Windows 11. Limits: `make lint` fails on Windows because of unused imports in `tests/unseen.rs` and an unused `mut` in `tests/files.rs`. CI does not run on Windows.
+- **Completed:** 2026-12-23
+- **Version:** Unreleased
 
 ## Archive Index
 

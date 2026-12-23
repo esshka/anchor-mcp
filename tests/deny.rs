@@ -14,12 +14,22 @@ fn rules(dir: &Path, file: &str, deny: Value) {
     fs::write(dir.join(".claude").join(file), text).unwrap();
 }
 
+/// The form of an absolute path in a rule. On Windows, `C:\a` is `/c/a`.
+fn posix(path: &Path) -> String {
+    let text = path.display().to_string();
+    if !cfg!(windows) {
+        return text;
+    }
+    let (drive, rest) = text.trim_start_matches(r"\\?\").split_once(':').unwrap();
+    format!("/{}{}", drive.to_lowercase(), rest.replace('\\', "/"))
+}
+
 /// The examples of the Claude Code documentation.
 #[test]
 fn rules_match_as_in_claude_code() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
-    let abs = format!("Read(/{}/abs/*.key)", root.display());
+    let abs = format!("Read(/{}/abs/*.key)", posix(&root));
     let home = std::env::home_dir().unwrap();
     let cases: &[(&[&str], &[&str], &[&str])] = &[
         (
@@ -89,6 +99,50 @@ fn rules_match_as_in_claude_code() {
         }
         for p in *free {
             assert!(!loaded.blocks_read(&path(p)), "{deny:?} must not block {p}");
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn absolute_rules_match_windows_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let cases: &[(&str, &[&str], &[&str])] = &[
+        (
+            "Read(//c/none/**)",
+            &[r"C:\none\a", r"c:\none\a", r"\\?\C:\none\b\c"],
+            &[r"D:\none\a", r"C:\c\none\a", r"C:\other"],
+        ),
+        ("Read(//C/none/a)", &[r"C:\none\a"], &[r"C:\none\b"]),
+        (
+            "Read(//c/**/.env)",
+            &[r"C:\.env", r"\\?\C:\a\b\.env"],
+            &[r"D:\.env"],
+        ),
+        (
+            "Read(//**/.env)",
+            &[
+                r"C:\a\.env",
+                r"D:\a\.env",
+                r"\\?\D:\.env",
+                r"\\server\share\.env",
+            ],
+            &[r"D:\a\env"],
+        ),
+        ("Read", &[r"C:\a", r"D:\a", r"\\?\UNC\server\share\a"], &[]),
+    ];
+    for (rule, blocked, free) in cases {
+        rules(&root, "settings.json", json!([rule]));
+        let loaded = Deny::load(&root, &[]).unwrap();
+        for p in *blocked {
+            assert!(loaded.blocks_read(Path::new(p)), "{rule} must block {p}");
+        }
+        for p in *free {
+            assert!(
+                !loaded.blocks_read(Path::new(p)),
+                "{rule} must not block {p}"
+            );
         }
     }
 }
