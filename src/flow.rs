@@ -99,11 +99,22 @@ fn is_control(kind: &str) -> bool {
         "ensure", "select", "with",
     ];
     let mut words = kind.split('_');
-    kind == "in_clause" || kind == "default_case" || words.any(|w| WORDS.contains(&w))
+    let other = [
+        "in_clause",
+        "default_case",
+        "preproc_ifdef",
+        "preproc_elifdef",
+    ];
+    other.contains(&kind) || words.any(|w| WORDS.contains(&w))
 }
 
 /// The text of the node before its code, such as `if a > b`, and a condition after the code.
 fn head(node: Node, child: Node, text: &str) -> String {
+    // The code of a C++ `#if` follows directly, without a node around it.
+    if node.kind().starts_with("preproc_") {
+        let first = text[node.byte_range()].lines().next();
+        return first.unwrap_or("").trim_end().to_string();
+    }
     let mut out = String::new();
     let mut add = |n: Node| {
         out += &text[n.byte_range()];

@@ -94,12 +94,13 @@ Details that cause errors:
 - **In Clojure, `-`, `?`, `!`, `*`, `>`, and similar characters are part of a word.** To rename `User`, also change `->User` and `map->User`.
 - **In Dart, a setter has the name `size=`.** A named constructor `P.named` has the path `P::named`.
 - **In Swift and Kotlin, `V.f` finds `f` in an `extension V` and in the companion of `V` too.** Enum cases are not symbols. In Kotlin, `init` blocks, accessors, and secondary constructors have no body: use `replace`.
+- **In C++, overloads have one name, and so do a declaration and its definition in one file.** The error gives an anchor for each: use it. If correct code gets a false syntax error, such as `void((a = 1, b))`, send `allow_syntax_errors`.
 - **Only `replace_body` corrects the indentation.** For the other operations, send the exact indentation.
 - **`insert_after` adds no empty line.** Start `text` with `\n` if you want one.
 - **Copy anchors from an output.** The two letters are a hash. You cannot calculate them.
 - `text` is code only, without the `42:ab|` prefixes.
 
-Symbols work in Rust, Go, TypeScript, JavaScript, Python, Ruby, Clojure, Dart, Swift, and Kotlin. In other files, use line anchors.
+Symbols work in Rust, Go, TypeScript, JavaScript, Python, Ruby, Clojure, Dart, Swift, Kotlin, and C++. In other files, use line anchors.
 
 ## If an edit is rejected
 

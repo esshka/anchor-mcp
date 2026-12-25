@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-077`
+**Next ID:** `BL-078`
 
 ## Active Items
 
@@ -50,7 +50,7 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Status:** `IDEA`
 - **Priority:** `P2`
 - **Type:** `FEAT`
-- **Goal:** Use symbols in Java, C, C++, C#, and others.
+- **Goal:** Use symbols in Java, C, C#, and others.
 - **Scope:**
   - `src/lang.rs`.
 - **Acceptance Criteria:**
@@ -85,6 +85,26 @@ Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 - **Result:** After `BL-049`, the output tokens (-10%) and the time (-5%) obey the criterion. The new input tokens (+9%) and the cached input tokens (+17%) do not. `bench/RESULTS.md` section 7.
 
 ## Completed (Unreleased)
+
+### BL-077: Add C++ symbols
+
+- **ID:** BL-077
+- **Title:** Add C++ symbols
+- **Status:** `DONE`
+- **Priority:** `P2`
+- **Type:** `FEAT`
+- **Goal:** Use symbols and the syntax check in C++, because line anchors alone need more reads and do not find broken code.
+- **Scope:**
+  - `src/cpp.rs`, `src/lang.rs`, `src/syntax.rs`, `src/flow.rs`, `Cargo.toml`, the tests, and the documents. The tools and their parameters do not change.
+- **Acceptance Criteria:**
+  - When a file is C++, the outline shows its types, functions, variables, aliases, and macros with their scope.
+  - When an edit deletes a type, its `;` goes too.
+  - When an edit adds `= {}` as a default value, the server accepts it. When an edit breaks the brackets, the server rejects it.
+  - When a line moves to a different branch of an `#ifdef`, its anchor is stale.
+- **Approval:** The user approved this item on 2026-12-25.
+- **Result:** `tests/cpp.rs` and `tests/flow.rs` have a test for each criterion. A manual check compared 192 files of a C++20 game with `clangd`: 3622 of its 3625 functions and types have the same name and the same last line. The other 3 are next to a macro that contains a function head. Limits: the grammar has false errors for some correct code, such as `return void((a = 1, b))` and `float A::*x` in a class. If an edit adds such code, it needs `allow_syntax_errors`. A declaration and its definition in one file, and overloads, have one name: the error gives the anchor of each. A type with a variable, such as `enum K { A } k;`, accepts `substitute` and line anchors only. `.c` files have no symbols
+- **Completed:** 2026-12-25
+- **Version:** Unreleased
 
 ### BL-076: Obey absolute deny rules on Windows
 
