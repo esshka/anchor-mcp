@@ -45,7 +45,7 @@ fn edit(file: &str, old: &str, new: &str) -> (Result<String, String>, String) {
     (b.edit(p), b.text(file))
 }
 
-const CASES: [(&str, &str); 36] = [
+const CASES: [(&str, &str); 40] = [
     (
         "a.rs",
         "fn go(t: bool) {\n    if t {\n        A\n    } else {\n        B\n    }\n}\n",
@@ -190,6 +190,22 @@ const CASES: [(&str, &str); 36] = [
         "i.swift",
         "func a() {\n    #if DEBUG\n    #if X\n    x()\n    #endif\n    A\n    #else\n    if t {\n        B\n    }\n    #endif\n}\n",
     ),
+    (
+        "a.cpp",
+        "void go(int t) {\n    if (t) {\n        A;\n    } else {\n        B;\n    }\n}\n",
+    ),
+    (
+        "b.cpp",
+        "void go(int t) {\n    switch (t) {\n    case 1:\n        A;\n        break;\n    case 2:\n        B;\n        break;\n    }\n}\n",
+    ),
+    (
+        "c.cpp",
+        "void go() {\n    try {\n        A;\n    } catch (const E& e) {\n        B;\n    }\n}\n",
+    ),
+    (
+        "d.cpp",
+        "void go() {\n#ifdef X\n    A;\n#else\n    B;\n#endif\n}\n",
+    ),
 ];
 
 #[test]
@@ -242,6 +258,8 @@ fn a_changed_condition_makes_the_line_stale() {
         ("a.swift", CASES[24].1, "if t ", "if !t "),
         ("a.kt", CASES[29].1, "if (t)", "if (!t)"),
         ("f.swift", CASES[32].1, "#if DEBUG", "#if !DEBUG"),
+        ("a.cpp", CASES[36].1, "if (t)", "if (!t)"),
+        ("d.cpp", CASES[39].1, "#ifdef X", "#ifndef X"),
         (
             "m.rb",
             "def a(t)\n  [\n    A\n  ].x if t\nend\n",

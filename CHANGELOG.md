@@ -7,6 +7,10 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ## [Unreleased]
 
+### Added
+
+- Use symbols, `replace_body`, and the syntax check in C++ files (`.cpp`, `.cc`, `.cxx`, `.h`, `.hpp`, `.hh`, `.hxx`, `.inl`, `.ipp`). [BL-077]
+
 ### Security
 
 - Obey absolute deny rules on Windows. Before, Anchor ignored `Read(//c/...)`, and `Read(//**/.env)` and `Read` applied to one drive only. [BL-076]

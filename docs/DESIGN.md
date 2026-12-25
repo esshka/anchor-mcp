@@ -68,6 +68,7 @@ If a line of the target changed, no window agrees, and the edit is rejected.
 A symbol is found by its full path. Its checksum in the snapshot and in the current file must be equal. The snapshot tells which symbol a short name means, also if the call has a checksum.
 In Rust, the full path of a method has the type arguments and the trait of its `impl`: `impl S<u8>::value`, `impl Clone for S::clone`. `S::value` is a short name for them. A method of `impl S` without type arguments has the full path `S::value`.
 In Swift, the full path has the protocols and the `where` clause of the extension: `extension S: P::value`. In Kotlin, a member of a companion has the full path `S::Companion::make`. `S::value` and `S.make` are short names for them.
+In C++, a definition outside its class has the name `A::f`, and an anonymous namespace has no name. A declaration and its definition in one file have the same name, so the server rejects it and gives the anchor of each.
 If the file now has more or fewer symbols with this full path, and more than one, the edit is rejected: two blocks with `#[cfg]` can have equal names.
 
 If the call has no version, or a version that the server does not know:
