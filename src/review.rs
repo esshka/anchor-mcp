@@ -77,7 +77,9 @@ fn files(ws: &Workspace, paths: &[String], glob: Option<&str>) -> Result<Vec<Pat
         let mut walk = WalkBuilder::new(&real);
         walk.sort_by_file_path(|a, b| a.cmp(b));
         if let Some(glob) = glob {
-            let mut only = OverrideBuilder::new(&real);
+            // As in ripgrep, `src/*.rs` starts at the working directory, also if the path is `src`.
+            let is_below = real.starts_with(&ws.cwd);
+            let mut only = OverrideBuilder::new(if is_below { &ws.cwd } else { &real });
             only.add(glob).map_err(|e| e.to_string())?;
             walk.overrides(only.build().map_err(|e| e.to_string())?);
         }
@@ -165,22 +167,25 @@ pub fn search(ws: &Workspace, p: &SearchParams) -> Answer {
     };
     let mut blocks = Vec::new();
     let mut space = content_bytes(p.budget);
-    for file in files(ws, paths, p.glob.as_deref())? {
-        // Read first: a file without a match must not push snapshots out of the cache.
-        let quick = std::fs::read_to_string(&file).is_ok_and(|t| t.lines().any(|l| re.is_match(l)));
-        if !quick {
-            continue;
-        }
-        let Ok(doc) = ws.load(&file) else { continue };
-        let found: Vec<usize> = (0..doc.lines.len())
-            .filter(|i| re.is_match(doc.line(*i)))
+    let files = files(ws, paths, p.glob.as_deref())?;
+    if let (true, Some(glob)) = (files.is_empty(), &p.glob) {
+        return Ok(format!("no matches: no file agrees with the glob `{glob}`"));
+    }
+    for file in files {
+        let Ok(raw) = ws.read(&file) else { continue };
+        let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+        let lines = text.lines().enumerate();
+        let found: Vec<usize> = lines
+            .filter(|(_, l)| re.is_match(l))
+            .map(|(i, _)| i)
             .collect();
         if found.is_empty() {
             continue;
         }
         let rows = match space {
+            // A file that is not shown must not push snapshots out of the cache.
             0 => Vec::new(),
-            _ => search_file(ws, &file, &doc, &found, p.context),
+            _ => search_file(ws, &file, &ws.doc(&file, raw), &found, p.context),
         };
         let all = format!("{} ({} matches)", ws.show(&file), found.len());
         blocks.push(block(ws.show(&file), all, rows, &mut space));

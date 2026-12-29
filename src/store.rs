@@ -1,6 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File, Permissions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -12,6 +12,8 @@ use crate::doc::Doc;
 
 const MAX_FILE: u64 = 10 * 1024 * 1024;
 const MAX_CACHE: usize = 64 * 1024 * 1024;
+/// Most binary files have a zero byte here, so the rest of a larger file is not read.
+const HEAD: u64 = 64 * 1024;
 
 /// The file access layer: path checks, snapshots, and safe writes.
 pub struct Workspace {
@@ -176,17 +178,21 @@ impl Workspace {
             .to_string()
     }
 
-    /// Reads the file. An unchanged file gives the same `Doc`, with its parsed symbols.
     pub fn load(&self, path: &Path) -> Result<Arc<Doc>, String> {
-        let raw = self.read(path)?;
+        Ok(self.doc(path, self.read(path)?))
+    }
+
+    /// Keeps a text from `read`. An unchanged file gives the same `Doc`, with its parsed symbols.
+    pub fn doc(&self, path: &Path, raw: String) -> Arc<Doc> {
         let version = xxh3_64(raw.as_bytes()) as u32;
         let known = self.snapshot(path, version).filter(|d| d.raw() == raw);
         let doc = known.unwrap_or_else(|| Arc::new(Doc::new(raw, path)));
         self.remember(path, &doc);
-        Ok(doc)
+        doc
     }
 
-    fn read(&self, path: &Path) -> Result<String, String> {
+    /// The text of the file, without a snapshot.
+    pub fn read(&self, path: &Path) -> Result<String, String> {
         let name = self.show(path);
         let meta = fs::metadata(path).map_err(|e| format!("{name}: {e}"))?;
         if !meta.is_file() {
@@ -195,8 +201,16 @@ impl Workspace {
         if meta.len() > MAX_FILE {
             return Err(format!("{name}: larger than 10 MB"));
         }
-        let bytes = fs::read(path).map_err(|e| format!("{name}: {e}"))?;
-        readable(&bytes).map_err(|e| format!("{name}: {e}"))?;
+        let fail = |e: std::io::Error| format!("{name}: {e}");
+        let bad = |e: &str| format!("{name}: {e}");
+        let file = File::open(path).map_err(fail)?;
+        let mut bytes = Vec::with_capacity(meta.len() as usize + 1);
+        if meta.len() > HEAD {
+            (&file).take(HEAD).read_to_end(&mut bytes).map_err(fail)?;
+            readable(&bytes).map_err(bad)?;
+        }
+        (&file).read_to_end(&mut bytes).map_err(fail)?;
+        readable(&bytes).map_err(bad)?;
         String::from_utf8(bytes).map_err(|_| format!("{name}: not UTF-8"))
     }
 
