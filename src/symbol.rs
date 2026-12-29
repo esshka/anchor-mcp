@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use similar::TextDiff;
+
 #[derive(Debug)]
 pub struct Symbol {
     pub name: String,
@@ -63,6 +65,33 @@ impl Symbol {
         }
         matches_scope(strip_part(query, &self.name)?, &self.scope)
     }
+}
+
+const SIMILAR: f32 = 0.6;
+
+/// At most 3 full names that look like `query`, the best first.
+pub fn similar_names(symbols: &[Symbol], query: &str) -> Vec<String> {
+    let ratio = |a: &str, b: &str| {
+        // The largest possible result. Without this, a long text takes seconds.
+        let limit = 2.0 * a.len().min(b.len()) as f32 / (a.len() + b.len()) as f32;
+        if limit < SIMILAR {
+            return 0.0;
+        }
+        TextDiff::from_chars(a, b).ratio()
+    };
+    let last = query.rsplit([':', '.', '#']).next().unwrap_or(query);
+    let mut found: Vec<(f32, String)> = symbols
+        .iter()
+        .map(|s| {
+            let full = s.full_name();
+            // The name can be correct and the scope wrong.
+            (ratio(query, &full).max(ratio(last, &s.name)), full)
+        })
+        .filter(|(r, _)| *r >= SIMILAR)
+        .collect();
+    found.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    found.dedup();
+    found.into_iter().take(3).map(|(_, name)| name).collect()
 }
 
 fn strip_part<'a>(query: &'a str, part: &str) -> Option<&'a str> {

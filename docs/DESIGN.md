@@ -150,6 +150,11 @@ The server stops at a full line and lists the targets that did not fit, in a for
 `anchor_outline`, `anchor_read`, `anchor_search`, `anchor_edit`, `anchor_diff`, `anchor_verify`.
 `anchor_diff` compares symbols with a Git revision: added, removed, renamed, signature, body.
 
+The `glob` of `anchor_search` works as in ripgrep: `*.rs` agrees with a name in each directory, and `src/*.rs` starts at the working directory, also if the path of the call is `src`. For a path outside the working directory, it starts at that path. If no file agrees with the glob, the answer says so.
+A search reads each file one time, and keeps a snapshot only of the files that it shows. Files that are too large, binary, or not UTF-8 are skipped.
+
+If a symbol does not exist, the error gives at most 3 similar names. They are a help for the caller. The server never uses them as a target.
+
 ## 8. Security
 
 - The MCP server opens files only below its roots: the start directory, or each `--root`. Symbolic links are resolved first. This matters because clients such as Codex do not put MCP servers in their sandbox.

@@ -11,6 +11,7 @@ use crate::lang::{Lang, Parsed, Splice, Symbol};
 use crate::locate::{aligned, only, relocate};
 use crate::render::{hidden, numbered};
 use crate::substitute::substitute;
+use crate::symbol::similar_names;
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -208,7 +209,14 @@ fn same_place(old: &Doc, start: usize, end: usize, new: &Doc, new_start: usize) 
 fn one<'a>(doc: &Doc, name: &str, found: Vec<&'a Symbol>) -> Result<&'a Symbol, String> {
     match found[..] {
         [s] => Ok(s),
-        [] => Err(format!("no symbol `{name}`")),
+        [] => {
+            let all = doc.parsed().map_or(&[][..], |p| &p.symbols);
+            let similar = match &similar_names(all, name)[..] {
+                [] => String::new(),
+                names => format!(". Similar names: {}", names.join(", ")),
+            };
+            Err(format!("no symbol `{name}`{similar}"))
+        }
         _ => {
             let list: Vec<_> = found
                 .iter()

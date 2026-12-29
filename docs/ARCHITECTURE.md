@@ -12,7 +12,7 @@ Version: 0.6.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 | `flow.rs` | The conditions, loops, and cases around a place, for relocation | No |
 | `syntax.rs` | The syntax errors, and the check that an edit adds none | No |
 | `tokens.rs` | The code without its format, for `anchor_diff` | No |
-| `symbol.rs` | The names of a symbol, and the parts of a declaration with more names | No |
+| `symbol.rs` | The names of a symbol, similar names, and the parts of a declaration with more names | No |
 | `lang.rs` | `tree-sitter`: symbols for 10 languages | No |
 | `clojure.rs` | The definitions and the name characters of Clojure | No |
 | `mobile.rs` | The declarations of Dart, Swift, and Kotlin | No |
@@ -34,7 +34,7 @@ Version: 0.6.0. `docs/DESIGN.md` gives the behavior. This file gives the code st
 ## 3. Cache
 
 `Workspace` keeps `Arc<Doc>` values, up to 64 MB of source text, the oldest use first out.
-The key is the path and the version, so an entry is never stale. Each load reads the file and compares the bytes.
+The key is the path and the version, so an entry is never stale. Each load reads the file and compares the bytes. A search keeps only the files that it shows.
 The same list is the snapshot store for relocation, deltas, and restore. After an edit of an old version, it also has a text that was never on the disk: what the caller saw, plus its edits. Such a text is marked, and `restore` refuses it. Each result of an edit has the version before it, for an undo. Symbols are parsed one time for each version.
 
 ## 4. Add a language
