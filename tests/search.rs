@@ -9,7 +9,7 @@ use common::{Bed, from};
 use serde_json::{Value, json};
 
 fn search(ws: &Workspace, p: Value) -> String {
-    review::search(ws, &from(p)).unwrap()
+    review::search(ws, &from(p)).unwrap().replace('\\', "/")
 }
 
 /// The files with matches, in the sequence of the answer.

@@ -2,7 +2,7 @@
 //! Format: <https://code.claude.com/docs/en/permissions>
 
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde_json::Value;
@@ -61,6 +61,7 @@ impl Deny {
 }
 
 fn blocks(rules: &[Gitignore], path: &Path) -> bool {
+    let path = posix(path);
     rules.iter().any(|rule| {
         let Ok(rest) = path.strip_prefix(rule.path()) else {
             return false;
@@ -132,7 +133,8 @@ fn compile(
     let mut relative = Vec::new();
     for p in patterns {
         if let Some(rest) = p.strip_prefix("//") {
-            anchored(Path::new("/"), rest, out)?;
+            let (top, rest) = drive(rest);
+            anchored(&top, rest, out)?;
         } else if let Some(rest) = p.strip_prefix("~/") {
             if let Some(home) = std::env::home_dir() {
                 anchored(&home, rest, out)?;
@@ -154,6 +156,44 @@ fn compile(
         }
     }
     Ok(())
+}
+
+/// The top and the rest of an absolute rule. On Windows, `c/a` is `a` on the drive `C:`.
+fn drive(rest: &str) -> (PathBuf, &str) {
+    match rest.split_once('/') {
+        Some((d, tail))
+            if cfg!(windows) && d.len() == 1 && d.as_bytes()[0].is_ascii_alphabetic() =>
+        {
+            (PathBuf::from(format!("{d}:/")), tail)
+        }
+        _ => (PathBuf::from("/"), rest),
+    }
+}
+
+/// The form that Claude Code compares. On Windows, `C:\a` and `\\?\C:\a` are `/c/a`.
+/// Other systems have no prefix, and the path stays the same.
+fn posix(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::Prefix(prefix) => {
+                out.push("/");
+                match prefix.kind() {
+                    Prefix::Disk(d) | Prefix::VerbatimDisk(d) => {
+                        out.push(char::from(d.to_ascii_lowercase()).to_string());
+                    }
+                    Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+                        out.extend([server, share]);
+                    }
+                    Prefix::Verbatim(name) | Prefix::DeviceNS(name) => out.push(name),
+                }
+            }
+            // After a prefix, it would remove the drive.
+            Component::RootDir if !out.as_os_str().is_empty() => {}
+            _ => out.push(part),
+        }
+    }
+    out
 }
 
 fn relative_line(p: &str) -> String {
@@ -214,7 +254,7 @@ fn escape(name: &str) -> String {
 }
 
 fn build(root: &Path, lines: &[String]) -> Result<Gitignore, ignore::Error> {
-    let mut b = GitignoreBuilder::new(root);
+    let mut b = GitignoreBuilder::new(posix(root));
     // The usual file systems there ignore the case.
     b.case_insensitive(cfg!(any(target_os = "macos", windows)))?;
     for line in lines {

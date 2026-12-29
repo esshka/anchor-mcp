@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
+use crate::cpp;
 use crate::doc::Doc;
 use crate::edit::Change;
 use crate::lang::Lang;
@@ -40,6 +41,9 @@ fn in_tree(node: Node, text: &str, out: &mut Vec<SyntaxError>) {
         return;
     }
     if node.is_missing() {
+        if cpp::is_correct(node) {
+            return;
+        }
         out.push(error(node, format!("missing `{}`", node.kind())));
         return;
     }

@@ -4,6 +4,7 @@ use std::path::Path;
 use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 
 use crate::clojure;
+use crate::cpp;
 use crate::doc::Doc;
 use crate::edit::Change;
 use crate::mobile;
@@ -23,6 +24,7 @@ pub enum Lang {
     Dart,
     Swift,
     Kotlin,
+    Cpp,
 }
 
 pub struct Parsed {
@@ -45,6 +47,7 @@ impl Lang {
             "dart" => Lang::Dart,
             "swift" => Lang::Swift,
             "kt" | "kts" => Lang::Kotlin,
+            "cpp" | "cc" | "cxx" | "h" | "hpp" | "hh" | "hxx" | "inl" | "ipp" => Lang::Cpp,
             _ => return None,
         })
     }
@@ -62,13 +65,14 @@ impl Lang {
             Lang::Dart => tree_sitter_dart::LANGUAGE.into(),
             Lang::Swift => tree_sitter_swift::LANGUAGE.into(),
             Lang::Kotlin => tree_sitter_kotlin::LANGUAGE.into(),
+            Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
         }
     }
 
     pub fn indent_unit(self) -> &'static str {
         match self {
             Lang::Go => "\t",
-            Lang::Rust | Lang::Python | Lang::Swift | Lang::Kotlin => "    ",
+            Lang::Rust | Lang::Python | Lang::Swift | Lang::Kotlin | Lang::Cpp => "    ",
             _ => "  ",
         }
     }
@@ -134,7 +138,7 @@ pub fn reparse(lang: Lang, old: &Doc, changes: &[Change], new: &Doc) -> Option<P
             new_end_position: Point::new(start.row + rows, column),
         });
     }
-    Some(parse(lang, new, Some(&tree))).filter(|p| p.errors.is_empty())
+    Some(parse(lang, new, Some(&tree))).filter(|p| !p.root().has_error())
 }
 
 pub fn parse(lang: Lang, doc: &Doc, old: Option<&Tree>) -> Parsed {
@@ -229,6 +233,10 @@ impl<'d> Walk<'d> {
                 self.members(body, scope);
             } else if self.lang == Lang::Clojure && clojure::is_container(&self.doc.text, node) {
                 self.members(node, scope);
+            } else if self.lang == Lang::Cpp
+                && let Some(body) = cpp::transparent(node)
+            {
+                self.members(body, scope);
             }
         }
     }
@@ -342,6 +350,7 @@ impl<'d> Walk<'d> {
             Lang::Dart => mobile::dart(&self.doc.text, n),
             Lang::Swift => mobile::swift(&self.doc.text, n),
             Lang::Kotlin => mobile::kotlin(&self.doc.text, n),
+            Lang::Cpp => cpp::classify(&self.doc.text, n),
             _ => self.script(n),
         }
     }

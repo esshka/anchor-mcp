@@ -20,7 +20,7 @@ fn tree(b: &Bed) -> Vec<String> {
     fn walk(dir: &std::path::Path, out: &mut Vec<String>) {
         for e in fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
-            out.push(p.display().to_string());
+            out.push(p.display().to_string().replace('\\', "/"));
             if p.is_dir() && !p.is_symlink() {
                 walk(&p, out);
             }
@@ -54,6 +54,7 @@ fn one_call_creates_renames_edits_and_removes() {
     assert_eq!(b.text("deep/dir/worker.rs"), "pub fn go() { run() }\n");
     assert_eq!(b.text("new/run.rs"), "pub fn run() {}\n");
     assert!(!b.dir.path().join("a.rs").exists() && !b.dir.path().join("old.rs").exists());
+    let out = out.replace('\\', "/");
     for want in [
         "deep/dir/worker.rs @",
         "renamed from a.rs",
@@ -226,7 +227,7 @@ fn dry_run_and_other_details() {
         {"path": "main.rs", "version": b.version("main.rs"), "remove": true}
     ]));
     all["dry_run"] = true.into();
-    let out = b.edit(all.clone()).unwrap();
+    let out = b.edit(all.clone()).unwrap().replace('\\', "/");
     assert!(
         out.contains("n/new.txt: create, 2 lines")
             && out.contains("rename to A.rs")
@@ -386,7 +387,7 @@ fn a_new_file_cannot_be_a_directory_too() {
                     .edit(json!({"files": all, "dry_run": dry_run}))
                     .unwrap_err();
                 assert!(e.contains("nothing written") && e.contains("dir: "), "{e}");
-                assert!(e.contains("dir/"), "{e}");
+                assert!(e.replace('\\', "/").contains("dir/"), "{e}");
                 assert_eq!(tree(&b), before);
             }
         }

@@ -68,6 +68,7 @@ If a line of the target changed, no window agrees, and the edit is rejected.
 A symbol is found by its full path. Its checksum in the snapshot and in the current file must be equal. The snapshot tells which symbol a short name means, also if the call has a checksum.
 In Rust, the full path of a method has the type arguments and the trait of its `impl`: `impl S<u8>::value`, `impl Clone for S::clone`. `S::value` is a short name for them. A method of `impl S` without type arguments has the full path `S::value`.
 In Swift, the full path has the protocols and the `where` clause of the extension: `extension S: P::value`. In Kotlin, a member of a companion has the full path `S::Companion::make`. `S::value` and `S.make` are short names for them.
+In C++, a definition outside its class has the name `A::f`, and an anonymous namespace has no name. A declaration and its definition in one file have the same name, so the server rejects it and gives the anchor of each.
 If the file now has more or fewer symbols with this full path, and more than one, the edit is rejected: two blocks with `#[cfg]` can have equal names.
 
 If the call has no version, or a version that the server does not know:
@@ -165,6 +166,7 @@ If a symbol does not exist, the error gives at most 3 similar names. They are a 
 - The server and the CLI obey the `Read(...)` and `Edit(...)` deny rules of Claude Code, also when a different client starts them.
   They read the managed, user, project, and local settings again for each call. A blocked file is not in an outline, a search, or a diff.
   The rule applies to the path in the call and to the real file, so a symbolic link does not avoid it.
+  On Windows, rules use the POSIX form of a path, as in Claude Code: `//c/a` is `C:\a`, and `//**/.env` applies to all drives.
   If a settings file is damaged, all calls fail, because the rules are not known.
 - Without a deny rule, the server can read `.env` below a root. `ask` rules, `--settings` files, and rules that the system administrator sets with MDM are not read.
 

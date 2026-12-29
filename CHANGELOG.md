@@ -9,17 +9,22 @@ Section 2 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this f
 
 ### Added
 
-- Show similar names if a symbol does not exist. [BL-077]
+- Use symbols, `replace_body`, and the syntax check in C++ files (`.cpp`, `.cc`, `.cxx`, `.h`, `.hpp`, `.hh`, `.hxx`, `.inl`, `.ipp`). [BL-077]
+- Show similar names if a symbol does not exist. [BL-079]
 
 ### Changed
 
-- Start a `glob` with a `/` at the working directory in `anchor_search`, as in ripgrep, and not at the path of the call. With the path `src`, use `src/ops/*.rs` or `**/ops/*.rs` in place of `ops/*.rs`. [BL-076]
+- Start a `glob` with a `/` at the working directory in `anchor_search`, as in ripgrep, and not at the path of the call. With the path `src`, use `src/ops/*.rs` or `**/ops/*.rs` in place of `ops/*.rs`. [BL-078]
 - Skip large and binary files in a search before a full read. A 2 GB file next to the code used 2 GB of memory. [BL-037]
 
 ### Fixed
 
-- Do not say `no matches` for the path `src` and the glob `src/**/*.rs`. If no file agrees with the glob, say so. [BL-076]
+- Do not say `no matches` for the path `src` and the glob `src/**/*.rs`. If no file agrees with the glob, say so. [BL-078]
 - Find a pattern with `^` in the first line of a file with a byte order mark. [BL-037]
+
+### Security
+
+- Obey absolute deny rules on Windows. Before, Anchor ignored `Read(//c/...)`, and `Read(//**/.env)` and `Read` applied to one drive only. [BL-076]
 
 ## [0.6.0] - 2026-12-22
 
