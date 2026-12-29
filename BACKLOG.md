@@ -3,7 +3,7 @@
 This file records the planned work for `anchor-mcp`, and the completed work that is not in a release.
 Section 3 of [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) gives the rules for this file.
 
-**Next ID:** `BL-081`
+**Next ID:** `BL-082`
 
 ## Active Items
 
@@ -280,109 +280,11 @@ For external changes, edit the fixture outside Anchor without refreshing its sna
 
 ## Completed (Unreleased)
 
-### BL-079: Show similar names for an unknown symbol
-
-- **ID:** BL-079
-- **Title:** Show similar names for an unknown symbol
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `FEAT`
-- **Goal:** Let an agent correct a wrong symbol name without an outline of the file.
-- **Scope:**
-  - `src/symbol.rs`, `src/edit.rs`, and `tests/search.rs`. A similar name is only a text in the error. Anchor never uses it for an edit.
-- **Acceptance Criteria:**
-  - When a symbol does not exist, the error of a read and of an edit gives at most 3 similar full names, the best first.
-  - When the name is correct and the scope is wrong, the error gives the symbols with this name.
-  - When no name is similar, the error does not change.
-- **Approval:** The user approved this item on 2026-12-29.
-- **Result:** `a_wrong_symbol_name_gives_similar_names` in `tests/search.rs` tests the criteria. The idea comes from `code-index-mcp` 2.17.2, which lists all symbols of the file. The comparison uses `similar`, which was a dependency before. In a file with 20,000 symbols, one wrong name takes 0.6 s more.
-- **Completed:** 2026-12-29
-- **Version:** Unreleased
-
-### BL-078: Start a search glob at the working directory
-
-- **ID:** BL-078
-- **Title:** Start a search glob at the working directory
-- **Status:** `DONE`
-- **Priority:** `P1`
-- **Type:** `BUG`
-- **Goal:** Do not say `no matches` for the path `src` and the glob `src/**/*.rs`, because an agent then thinks that the code does not exist.
-- **Scope:**
-  - `src/review.rs`, `tests/search.rs`, and `docs/DESIGN.md`. The parameters do not change.
-- **Acceptance Criteria:**
-  - When a glob has a `/`, it starts at the working directory, as in ripgrep.
-  - When the path is outside the working directory, the glob starts at the path, as before.
-  - When no file agrees with the glob, the answer says so.
-- **Approval:** The user approved this item on 2026-12-29.
-- **Result:** Three tests in `tests/search.rs` test the criteria. The third criterion is necessary because `ops/*.rs` with the path `src` found files before and does not now.
-- **Completed:** 2026-12-29
-- **Version:** Unreleased
-
-### BL-037: Avoid redundant file reads and scans during search
-
-- **ID:** BL-037
-- **Title:** Avoid redundant file reads and scans during search
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `PERF`
-- **Goal:** Limit file work and preserve useful snapshots when output fills up.
-- **Scope:**
-  - `src/review.rs` in `files` and `search`, `src/store.rs`, `tests/tools.rs`, search benchmarks.
-- **Reproduction:**
-  1. Trace a matching file through `read_to_string` and `ws.load`. The first read precedes the storage size check and the regex runs twice on matching content.
-  2. Search a temporary tree with matching files, nonmatches, a binary file and an oversized file. Repeat with a small budget and count reads, scans, parses and snapshot evictions.
-- **Acceptance Criteria:**
-  - When a file matches, search reads its contents once and reuses the matching rows. Oversized files are skipped before a full read.
-  - When output is full, remaining files require no parsing or snapshot insertion for omitted matches. Results preserve ignore rules, deny rules, context and omission information.
-- **Approval:** The user approved this item on 2026-12-29.
-- **Result:** A search reads each file one time, and uses the matches of that read. It checks the size before the read, and it reads only the first 64 KB of a larger file that has a zero byte there. `a_search_keeps_only_the_files_that_it_shows` and `a_search_skips_large_and_binary_files` in `tests/search.rs` test the snapshots and the skipped files. Manual check against 0.6.0 with 35,963 source files (926 MB): 16 answers for 4 patterns and 4 budgets are equal. Time and memory: a pattern with too many matches for the answer 4.6 s and 1007 MB, now 3.8 s and 831 MB. No match: 1.65 s and 95 MB, now 1.73 s and 45 MB (medians of 10 runs), because of the size check. A 2 GB binary file: 0.9 s and 2004 MB, now less than 0.01 s and 5 MB. Difference: a pattern with `^` now finds the first line of a file with a byte order mark.
-- **Completed:** 2026-12-29
-- **Version:** Unreleased
-
-### BL-077: Add C++ symbols
-
-- **ID:** BL-077
-- **Title:** Add C++ symbols
-- **Status:** `DONE`
-- **Priority:** `P2`
-- **Type:** `FEAT`
-- **Goal:** Use symbols and the syntax check in C++, because line anchors alone need more reads and do not find broken code.
-- **Scope:**
-  - `src/cpp.rs`, `src/lang.rs`, `src/syntax.rs`, `src/flow.rs`, `Cargo.toml`, the tests, and the documents. The tools and their parameters do not change.
-- **Acceptance Criteria:**
-  - When a file is C++, the outline shows its types, functions, variables, aliases, and macros with their scope.
-  - When an edit deletes a type, its `;` goes too.
-  - When an edit adds `= {}` as a default value, the server accepts it. When an edit breaks the brackets, the server rejects it.
-  - When a line moves to a different branch of an `#ifdef`, its anchor is stale.
-- **Approval:** The user approved this item on 2026-12-25.
-- **Result:** `tests/cpp.rs` and `tests/flow.rs` have a test for each criterion. A manual check compared 192 files of a C++20 game with `clangd`: 3622 of its 3625 functions and types have the same name and the same last line. The other 3 are next to a macro that contains a function head. Limits: the grammar has false errors for some correct code, such as `return void((a = 1, b))` and `float A::*x` in a class. If an edit adds such code, it needs `allow_syntax_errors`. A declaration and its definition in one file, and overloads, have one name: the error gives the anchor of each. A type with a variable, such as `enum K { A } k;`, accepts `substitute` and line anchors only. `.c` files have no symbols
-- **Completed:** 2026-12-25
-- **Version:** Unreleased
-
-### BL-076: Obey absolute deny rules on Windows
-
-- **ID:** BL-076
-- **Title:** Obey absolute deny rules on Windows
-- **Status:** `DONE`
-- **Priority:** `P1`
-- **Type:** `SECURITY`
-- **Goal:** Anchor must not open a file that a deny rule of Claude Code blocks. On Windows, it ignored rules such as `Read(//c/Users/me/key.txt)`.
-- **Scope:**
-  - `src/deny.rs`, `docs/DESIGN.md` section 8, `tests/deny.rs`.
-  - Tests that fail on Windows only because of the test: `tests/edit.rs`, `tests/files.rs`.
-- **Acceptance Criteria:**
-  - When a deny rule has the form `//c/path`, the app blocks that path on the drive `C:` and no other drive.
-  - When a deny rule is `//**/.env` or `Read`, the app applies it to all drives and network shares.
-  - When `cargo test` runs on Windows, all tests pass.
-- **Approval:** The user approved this item on 2026-12-23.
-- **Result:** `tests/deny.rs`: `absolute_rules_match_windows_paths` tests both forms of a path, other drives, and network shares, and fails without the change. `rules_match_as_in_claude_code` uses the POSIX form. All tests pass on Windows 11. Limits: `make lint` fails on Windows because of unused imports in `tests/unseen.rs` and an unused `mut` in `tests/files.rs`. CI does not run on Windows.
-- **Completed:** 2026-12-23
-- **Version:** Unreleased
-
 ## Archive Index
 
 | Version | Date | Items | IDs | File |
 | --- | --- | --- | --- | --- |
+| 0.7.0 | 2026-12-29 | 6 | BL-037, BL-076 to BL-079, BL-081 | [`docs/backlog/v0.7.md`](docs/backlog/v0.7.md) |
 | 0.6.0 | 2026-12-22 | 3 | BL-073 to BL-075 | [`docs/backlog/v0.6.md`](docs/backlog/v0.6.md) |
 | 0.5.1 | 2026-12-22 | 7 | BL-042, BL-063 to BL-067, BL-072 | [`docs/backlog/v0.5.1.md`](docs/backlog/v0.5.1.md) |
 | 0.5.0 | 2026-12-22 | 14 | BL-029, BL-031 to BL-033, BL-041, BL-043, BL-057 to BL-062, BL-070 to BL-071 | [`docs/backlog/v0.5.md`](docs/backlog/v0.5.md) |
